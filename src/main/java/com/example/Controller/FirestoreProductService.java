@@ -20,8 +20,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class FirestoreProductService {
 
-    public static final String PROJECT_ID = "mydairyfarm-f9925";
-    public static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";
+    // public static final String PROJECT_ID = "mydairyfarm-f9925";
+    // public static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";  //main project 
+
+    private static final String PROJECT_ID = "dairyfarm-superx";
+    private static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwE";
 
     private static final String BASE_DOCUMENTS_URL =
             "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +

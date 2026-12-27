@@ -12,8 +12,11 @@ import java.time.Duration;
 
 public class AuthController {
 
-    private static final String PROJECT_ID = "mydairyfarm-f9925";
-    private static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";
+    // private static final String PROJECT_ID = "mydairyfarm-f9925";
+    // private static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";  //main project - old
+
+    private static final String PROJECT_ID = "dairyfarm-superx";
+    private static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwE";
 
     private static final String SIGN_UP_URL =
             "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + API_KEY;
