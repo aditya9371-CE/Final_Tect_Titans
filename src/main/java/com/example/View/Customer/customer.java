@@ -10,10 +10,10 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.effect.DropShadow;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 import javafx.stage.Stage;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -21,22 +21,46 @@ import org.json.JSONObject;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class customer extends Application {
 
+    private static final String FONT_FAMILY = "'Poppins', 'Segoe UI', 'Arial', sans-serif";
+    private static final String PAGE_BG = "#f7faf8";
+    private static final String CARD_BG = "#fcfdfb";
+    private static final String GOLD_LIGHT = "#eadcb9";
+    private static final String GOLD_ACCENT = "#d8b874";
+    private static final String GREEN_DARK = "#103828";
+    private static final String GREEN_MID = "#197a57";
+
+    private static final String[][] ORDER_ROW_PALETTES = {
+            {"#e4f5ec", "#0f5c3e", "#9ed5bc"},
+            {"#e6f2fc", "#18558c", "#a7cde9"},
+            {"#fff5dc", "#8a5a08", "#ebd399"}
+    };
+
+    private static final Map<String, String> NAV_ICONS = Map.of(
+            "Dashboard", "▦",
+            "Browse Products", "🥛",
+            "My Cart", "🛒",
+            "My Orders", "📦",
+            "Payments", "💳",
+            "My Profile", "👤"
+    );
+
     private BorderPane root;
     private Stage primaryStage;
-
-    private static final String GREEN = "#114e3e";
-    private static final String LIGHT_GREEN = "#37a987";
 
     private final FirestoreProductService firestoreService =
             new FirestoreProductService();
 
     private final Deque<String> navigationHistory = new ArrayDeque<>();
+    private final Map<String, Button> navButtons = new HashMap<>();
+    private Button selectedNavButton;
+
     private String currentPage = "Dashboard";
-    private Button backButton;
 
     private Label productsCountLabel;
     private Label cartCountLabel;
@@ -50,26 +74,45 @@ public class customer extends Application {
 
         root = new BorderPane();
         root.setLeft(createSidebar());
+        root.setStyle("-fx-background-color: " + PAGE_BG + "; -fx-font-family: " + FONT_FAMILY + ";");
         openPage("Dashboard", false);
 
-        Scene scene = new Scene(root);
+        Scene scene = new Scene(root, 1280, 800);
 
-        stage.setTitle("My Dairy Farm - Customer");
+        stage.setTitle("My Dairy Farm — Customer");
         stage.setScene(scene);
         stage.setMaximized(true);
         stage.show();
     }
 
-    // SIDEBAR
     private VBox createSidebar() {
-        VBox sidebar = new VBox(15);
-        sidebar.setPadding(new Insets(25, 15, 20, 15));
-        sidebar.setPrefWidth(230);
-        sidebar.setStyle("-fx-background-color: " + GREEN + ";");
+        VBox sidebar = new VBox(16);
+        sidebar.setPadding(new Insets(38, 15, 22, 15));
+        sidebar.setPrefWidth(250);
+        sidebar.setStyle(
+                "-fx-background-color: linear-gradient(to bottom, " + GREEN_DARK + ", #17543c);" +
+                "-fx-border-color: transparent " + GOLD_LIGHT + " transparent transparent;" +
+                "-fx-border-width: 0 1.4 0 0;"
+        );
 
-        Label logo = new Label("🥛 My Dairy Farm");
-        logo.setFont(Font.font("Arial", FontWeight.BOLD, 20));
-        logo.setTextFill(Color.WHITE);
+        Label logoBadge = new Label("🥛");
+        logoBadge.setAlignment(Pos.CENTER);
+        logoBadge.setPrefSize(42, 42);
+        logoBadge.setStyle(
+                "-fx-font-size: 20px;" +
+                "-fx-background-color: rgba(255, 249, 235, 0.16);" +
+                "-fx-border-color: " + GOLD_ACCENT + ";" +
+                "-fx-border-radius: 11;" +
+                "-fx-background-radius: 11;"
+        );
+
+        Label logo = new Label("My Dairy Farm");
+        logo.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 18px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: #ffffff;"
+        );
 
         String sessionName = AuthController.Session.getName();
         String panelText = (sessionName != null && !sessionName.isBlank())
@@ -77,12 +120,24 @@ public class customer extends Application {
                 : "CUSTOMER PANEL";
         Label panel = new Label(panelText);
         panel.setWrapText(true);
-        panel.setTextFill(Color.LIGHTGRAY);
+        panel.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 11.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: #f3e4bf;"
+        );
 
-        backButton = createButton("← Back");
-        backButton.setOnAction(e -> openHomePage());
+        HBox logoBox = new HBox(10, logoBadge, new VBox(2, logo, panel));
+        logoBox.setAlignment(Pos.CENTER_LEFT);
 
-        sidebar.getChildren().addAll(logo, panel, backButton, new Separator());
+        Region divider = new Region();
+        divider.setPrefHeight(1.2);
+        divider.setStyle("-fx-background-color: rgba(234, 220, 185, 0.45);");
+
+        Region topGap = new Region();
+        topGap.setPrefHeight(12);
+
+        sidebar.getChildren().addAll(logoBox, divider, topGap);
 
         addButton(sidebar, "Dashboard");
         addButton(sidebar, "Browse Products");
@@ -94,36 +149,46 @@ public class customer extends Application {
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
 
-        Button logout = createButton("Logout");
+        Button logout = new Button("⎋   Logout");
+        logout.setMaxWidth(Double.MAX_VALUE);
+        logout.setAlignment(Pos.CENTER_LEFT);
+        logout.setPadding(new Insets(12, 14, 12, 14));
+        String logoutBase =
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: linear-gradient(to right, #b8372c, #8f261e);" +
+                "-fx-text-fill: #ffffff;" +
+                "-fx-font-size: 14px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-border-color: " + GOLD_LIGHT + ";" +
+                "-fx-border-width: 1.2;" +
+                "-fx-border-radius: 10;" +
+                "-fx-background-radius: 10;" +
+                "-fx-cursor: hand;";
+        String logoutHover =
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: linear-gradient(to right, #d14337, #a82e24);" +
+                "-fx-text-fill: #fff9eb;" +
+                "-fx-font-size: 14px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-border-color: " + GOLD_ACCENT + ";" +
+                "-fx-border-width: 1.6;" +
+                "-fx-border-radius: 10;" +
+                "-fx-background-radius: 10;" +
+                "-fx-cursor: hand;";
+        logout.setStyle(logoutBase);
+        logout.setOnMouseEntered(e -> {
+            logout.setStyle(logoutHover);
+            logout.setTranslateY(-2);
+        });
+        logout.setOnMouseExited(e -> {
+            logout.setStyle(logoutBase);
+            logout.setTranslateY(0);
+        });
         logout.setOnAction(e -> handleLogout());
 
         sidebar.getChildren().addAll(spacer, logout);
+        setActiveNav("Dashboard");
         return sidebar;
-    }
-
-    private void openHomePage() {
-        try {
-            if (primaryStage != null) {
-                navigationHistory.clear();
-                HomePage home = new HomePage();
-                home.start(primaryStage);
-                home.selectRole("Customer");
-                return;
-            }
-        } catch (Exception ex) {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.setTitle("My Dairy Farm");
-            alert.setHeaderText("Could not open Home Page");
-            alert.setContentText(ex.getMessage());
-            alert.showAndWait();
-            return;
-        }
-
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("My Dairy Farm");
-        alert.setHeaderText(null);
-        alert.setContentText("Primary stage is not available.");
-        alert.showAndWait();
     }
 
     private void handleLogout() {
@@ -146,40 +211,87 @@ public class customer extends Application {
     }
 
     private void addButton(VBox sidebar, String name) {
-        Button button = createButton(name);
+        Button button = createNavButton(name);
         button.setOnAction(e -> navigate(name));
+        navButtons.put(name, button);
         sidebar.getChildren().add(button);
     }
 
-    private Button createButton(String name) {
-        Button button = new Button(name);
+    private Button createNavButton(String name) {
+        String icon = NAV_ICONS.getOrDefault(name, "•");
+        Button button = new Button(icon + "   " + name);
         button.setMaxWidth(Double.MAX_VALUE);
         button.setAlignment(Pos.CENTER_LEFT);
-        button.setPadding(new Insets(12));
-
-        String baseStyle =
-                "-fx-background-color: transparent;" +
-                "-fx-text-fill: white;" +
-                "-fx-font-size: 14px;" +
-                "-fx-background-radius: 8;" +
-                "-fx-cursor: hand;";
-        String hoverStyle =
-                "-fx-background-color: " + LIGHT_GREEN + ";" +
-                "-fx-text-fill: white;" +
-                "-fx-font-size: 14px;" +
-                "-fx-background-radius: 8;" +
-                "-fx-cursor: hand;";
-
-        button.setStyle(baseStyle);
-        button.setOnMouseEntered(e -> button.setStyle(hoverStyle));
-        button.setOnMouseExited(e -> button.setStyle(baseStyle));
+        button.setPadding(new Insets(12, 14, 12, 14));
+        button.setStyle(navIdleStyle());
+        button.setOnMouseEntered(e -> {
+            if (button != selectedNavButton) {
+                button.setStyle(navHoverStyle());
+                button.setTranslateX(2);
+            }
+        });
+        button.setOnMouseExited(e -> {
+            if (button != selectedNavButton) {
+                button.setStyle(navIdleStyle());
+                button.setTranslateX(0);
+            }
+        });
+        button.setOnMousePressed(e -> button.setStyle(navActiveStyle()));
         return button;
     }
 
-    // NAVIGATION
+    private String navIdleStyle() {
+        return "-fx-font-family: " + FONT_FAMILY + ";" +
+               "-fx-background-color: transparent;" +
+               "-fx-text-fill: #e7f4ed;" +
+               "-fx-font-size: 14px;" +
+               "-fx-font-weight: bold;" +
+               "-fx-background-radius: 10;" +
+               "-fx-cursor: hand;";
+    }
+
+    private String navHoverStyle() {
+        return "-fx-font-family: " + FONT_FAMILY + ";" +
+               "-fx-background-color: rgba(255, 249, 235, 0.14);" +
+               "-fx-text-fill: #fff9eb;" +
+               "-fx-font-size: 14px;" +
+               "-fx-font-weight: bold;" +
+               "-fx-border-color: " + GOLD_LIGHT + ";" +
+               "-fx-border-width: 1;" +
+               "-fx-border-radius: 10;" +
+               "-fx-background-radius: 10;" +
+               "-fx-cursor: hand;";
+    }
+
+    private String navActiveStyle() {
+        return "-fx-font-family: " + FONT_FAMILY + ";" +
+               "-fx-background-color: rgba(255, 249, 235, 0.24);" +
+               "-fx-text-fill: #ffffff;" +
+               "-fx-font-size: 14px;" +
+               "-fx-font-weight: bold;" +
+               "-fx-border-color: " + GOLD_LIGHT + ";" +
+               "-fx-border-width: 1.2;" +
+               "-fx-border-radius: 10;" +
+               "-fx-background-radius: 10;" +
+               "-fx-cursor: hand;";
+    }
+
+    private void setActiveNav(String page) {
+        if (selectedNavButton != null) {
+            selectedNavButton.setStyle(navIdleStyle());
+            selectedNavButton.setTranslateX(0);
+        }
+        Button target = navButtons.get(page);
+        if (target != null) {
+            selectedNavButton = target;
+            selectedNavButton.setStyle(navActiveStyle());
+        }
+    }
+
     private void navigate(String page) {
         if (page.equals(currentPage)) {
             if ("Dashboard".equals(page)) {
+                setActiveNav("Dashboard");
                 showDashboard();
             }
             return;
@@ -190,6 +302,7 @@ public class customer extends Application {
 
     private void openPage(String page, boolean recordHistory) {
         currentPage = page;
+        setActiveNav(page);
         Node centerView;
 
         switch (page) {
@@ -221,23 +334,23 @@ public class customer extends Application {
         }
     }
 
-    // DASHBOARD
     private void showDashboard() {
-        VBox content = new VBox(20);
-        content.setPadding(new Insets(30));
-        content.setStyle("-fx-background-color: #f4f7f5;");
+        VBox content = new VBox(22);
+        content.setPadding(new Insets(28, 32, 36, 32));
+        content.setStyle("-fx-background-color: " + PAGE_BG + "; -fx-font-family: " + FONT_FAMILY + ";");
 
-        Button dashBackBtn = new Button("← Back to Home");
-        dashBackBtn.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-text-fill: " + GREEN + ";" +
+        Label eyebrow = new Label("MY DAIRY FARM  •  CUSTOMER PORTAL");
+        eyebrow.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: #fff9eb;" +
+                "-fx-text-fill: " + GREEN_DARK + ";" +
+                "-fx-font-size: 11px;" +
                 "-fx-font-weight: bold;" +
-                "-fx-border-color: #cfe0d5;" +
-                "-fx-padding: 8 14;" +
-                "-fx-background-radius: 8;" +
-                "-fx-cursor: hand;"
+                "-fx-padding: 3 12;" +
+                "-fx-background-radius: 20;" +
+                "-fx-border-color: " + GOLD_LIGHT + ";" +
+                "-fx-border-radius: 20;"
         );
-        dashBackBtn.setOnAction(e -> openHomePage());
 
         String sessionName = AuthController.Session.getName();
         String greeting = (sessionName != null && !sessionName.isBlank())
@@ -245,76 +358,116 @@ public class customer extends Application {
                 : "Welcome to My Dairy Farm!";
 
         Label title = new Label(greeting);
-        title.setFont(Font.font("Arial", FontWeight.BOLD, 28));
-        title.setTextFill(Color.web(GREEN));
-
-        HBox headerRow = new HBox(15, dashBackBtn, title);
-        headerRow.setAlignment(Pos.CENTER_LEFT);
+        title.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 29px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + GREEN_DARK + ";"
+        );
 
         Label subtitle = new Label("Fresh and pure dairy products at your doorstep.");
-        subtitle.setStyle("-fx-font-size: 14px; -fx-text-fill: #777777;");
+        subtitle.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 13.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + GREEN_MID + ";"
+        );
 
-        syncStatusLabel = new Label("Syncing dashboard stats from Firestore...");
-        syncStatusLabel.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #4f6358;");
+        syncStatusLabel = new Label("●  Syncing dashboard stats from Firestore...");
+        syncStatusLabel.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 12px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + GREEN_DARK + ";"
+        );
+
+        VBox titleBox = new VBox(4, eyebrow, title, subtitle, syncStatusLabel);
+
+        Region headerSpacer = new Region();
+        HBox.setHgrow(headerSpacer, Priority.ALWAYS);
+
+        Button refresh = new Button("↻  Refresh");
+        applyPopButtonStyle(
+                refresh,
+                "linear-gradient(to right, #168065, #1f9e7e)", "#ffffff",
+                "linear-gradient(to right, #10634e, #168065)", "#fff9eb",
+                GOLD_LIGHT
+        );
+        refresh.setOnAction(e -> fetchDashboardData());
+
+        HBox welcomeBox = new HBox(18, titleBox, headerSpacer, refresh);
+        welcomeBox.setAlignment(Pos.CENTER_LEFT);
+        welcomeBox.setPadding(new Insets(22, 28, 22, 28));
+        welcomeBox.setStyle(
+                "-fx-background-color: linear-gradient(to right, #c8ebd9 0%, #ddf4e8 52%, #fff7e4 100%);" +
+                "-fx-background-radius: 18;" +
+                "-fx-border-color: " + GOLD_ACCENT + ";" +
+                "-fx-border-width: 1.4;" +
+                "-fx-border-radius: 18;"
+        );
+        welcomeBox.setEffect(softShadow());
 
         productsCountLabel = new Label("8");
         cartCountLabel = new Label("0");
         ordersCountLabel = new Label("0");
 
-        HBox cards = new HBox(20);
+        HBox cards = new HBox(18);
         cards.getChildren().addAll(
-                createCard("Available Products", productsCountLabel, "🥛"),
-                createCard("My Cart", cartCountLabel, "🛒"),
-                createCard("My Orders", ordersCountLabel, "📦")
+                createCard("Available Products", productsCountLabel, "🥛",
+                        "linear-gradient(to bottom right, #dff6ec, #c2ebd8)", "#0f5c3e"),
+                createCard("My Cart", cartCountLabel, "🛒",
+                        "linear-gradient(to bottom right, #e3f1fc, #c4e1f8)", "#18558c"),
+                createCard("My Orders", ordersCountLabel, "📦",
+                        "linear-gradient(to bottom right, #fff4d8, #f8e1a9)", "#8a5a08")
         );
 
         recentOrdersBox = new VBox(12);
-        recentOrdersBox.setPadding(new Insets(20));
+        recentOrdersBox.setPadding(new Insets(22, 24, 24, 24));
         recentOrdersBox.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 12;"
+                "-fx-background-color: " + CARD_BG + ";" +
+                "-fx-background-radius: 18;" +
+                "-fx-border-color: " + GOLD_LIGHT + ";" +
+                "-fx-border-width: 1.4;" +
+                "-fx-border-radius: 18;"
         );
+        recentOrdersBox.setEffect(softShadow());
 
         Label recentTitle = new Label("Recent Orders");
-        recentTitle.setFont(Font.font("Arial", FontWeight.BOLD, 20));
+        recentTitle.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 20px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + GREEN_DARK + ";"
+        );
         Label empty = new Label("Loading recent orders...");
-        empty.setStyle("-fx-text-fill: #777777;");
+        empty.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-text-fill: #777777;");
         recentOrdersBox.getChildren().addAll(recentTitle, empty);
 
-        Button browse = new Button("Browse Products");
-        browse.setStyle(
-                "-fx-background-color: " + LIGHT_GREEN + ";" +
-                "-fx-text-fill: white;" +
-                "-fx-padding: 12 20;" +
-                "-fx-background-radius: 8;" +
-                "-fx-cursor: hand;"
+        Button browse = new Button("🥛   Browse Products");
+        applyPopButtonStyle(
+                browse,
+                "linear-gradient(to right, " + GREEN_DARK + ", " + GREEN_MID + ")", "#ffffff",
+                "linear-gradient(to right, #0b291d, " + GREEN_DARK + ")", "#fff9eb",
+                GOLD_ACCENT
         );
         browse.setOnAction(e -> navigate("Browse Products"));
 
-        Button refresh = new Button("↻ Refresh");
-        refresh.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-text-fill: " + GREEN + ";" +
-                "-fx-font-weight: bold;" +
-                "-fx-border-color: #cfe0d5;" +
-                "-fx-padding: 12 18;" +
-                "-fx-background-radius: 8;" +
-                "-fx-cursor: hand;"
-        );
-        refresh.setOnAction(e -> fetchDashboardData());
-
-        HBox actions = new HBox(12, browse, refresh);
+        HBox actions = new HBox(12, browse);
+        actions.setAlignment(Pos.CENTER_LEFT);
 
         content.getChildren().addAll(
-                headerRow,
-                subtitle,
-                syncStatusLabel,
+                welcomeBox,
                 cards,
                 recentOrdersBox,
                 actions
         );
 
-        root.setCenter(content);
+        ScrollPane scrollPane = new ScrollPane(content);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setStyle("-fx-background: " + PAGE_BG + "; -fx-background-color: " + PAGE_BG + "; -fx-border-color: transparent;");
+
+        root.setCenter(scrollPane);
         fetchDashboardData();
     }
 
@@ -327,7 +480,7 @@ public class customer extends Application {
 
     private void fetchDashboardData() {
         if (syncStatusLabel != null) {
-            syncStatusLabel.setText("Syncing products, cart & orders...");
+            syncStatusLabel.setText("●  Syncing products, cart & orders...");
         }
 
         String sessionUid = AuthController.Session.getUid();
@@ -389,27 +542,47 @@ public class customer extends Application {
             ordersCountLabel.setText(String.valueOf(snap.ordersCount()));
 
             Label recentTitle = new Label("Recent Orders");
-            recentTitle.setFont(Font.font("Arial", FontWeight.BOLD, 20));
+            recentTitle.setStyle(
+                    "-fx-font-family: " + FONT_FAMILY + ";" +
+                    "-fx-font-size: 20px;" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-text-fill: " + GREEN_DARK + ";"
+            );
             recentOrdersBox.getChildren().setAll(recentTitle);
 
             if (snap.recentOrderLines().isEmpty()) {
                 Label empty = new Label("No orders available yet.");
-                empty.setStyle("-fx-text-fill: #777777;");
+                empty.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-text-fill: #777777;");
                 recentOrdersBox.getChildren().add(empty);
             } else {
-                for (String line : snap.recentOrderLines()) {
-                    Label row = new Label("• " + line);
-                    row.setStyle("-fx-font-size: 13.5px; -fx-text-fill: #24312a;");
+                for (int i = 0; i < snap.recentOrderLines().size(); i++) {
+                    String line = snap.recentOrderLines().get(i);
+                    String[] palette = ORDER_ROW_PALETTES[i % ORDER_ROW_PALETTES.length];
+
+                    Label row = new Label("•  " + line);
+                    row.setMaxWidth(Double.MAX_VALUE);
+                    row.setPadding(new Insets(11, 16, 11, 16));
+                    row.setStyle(
+                            "-fx-font-family: " + FONT_FAMILY + ";" +
+                            "-fx-font-size: 13.5px;" +
+                            "-fx-font-weight: bold;" +
+                            "-fx-text-fill: " + palette[1] + ";" +
+                            "-fx-background-color: " + palette[0] + ";" +
+                            "-fx-border-color: " + palette[2] + ";" +
+                            "-fx-border-width: 1.2;" +
+                            "-fx-border-radius: 10;" +
+                            "-fx-background-radius: 10;"
+                    );
                     recentOrdersBox.getChildren().add(row);
                 }
             }
 
-            syncStatusLabel.setText("Synced with Firestore.");
+            syncStatusLabel.setText("●  Synced with Firestore.");
         });
 
         task.setOnFailed(ev -> {
             if (syncStatusLabel != null) {
-                syncStatusLabel.setText("Offline / fallback mode.");
+                syncStatusLabel.setText("●  Offline / fallback mode.");
             }
         });
 
@@ -418,26 +591,115 @@ public class customer extends Application {
         worker.start();
     }
 
-    // DASHBOARD CARD
-    private VBox createCard(String title, Label numberLabel, String emoji) {
+    private VBox createCard(String title, Label numberLabel, String emoji, String gradientBg, String accentColor) {
         VBox card = new VBox(12);
-        card.setPadding(new Insets(20));
-        card.setPrefWidth(220);
-        card.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 12;"
-        );
+        card.setPadding(new Insets(22, 24, 22, 24));
+        card.setPrefWidth(240);
+        String baseStyle =
+                "-fx-background-color: " + gradientBg + ";" +
+                "-fx-background-radius: 16;" +
+                "-fx-border-color: " + GOLD_ACCENT + ";" +
+                "-fx-border-width: 1.4;" +
+                "-fx-border-radius: 16;" +
+                "-fx-cursor: hand;";
+        card.setStyle(baseStyle);
+        card.setEffect(softShadow());
 
         Label icon = new Label(emoji);
         icon.setFont(Font.font(28));
 
-        numberLabel.setFont(Font.font("Arial", FontWeight.BOLD, 25));
-        numberLabel.setTextFill(Color.web(LIGHT_GREEN));
+        numberLabel.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 28px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + accentColor + ";"
+        );
 
         Label name = new Label(title);
+        name.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 14px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + GREEN_DARK + ";"
+        );
 
         card.getChildren().addAll(icon, numberLabel, name);
+        card.setOnMouseEntered(e -> {
+            card.setTranslateY(-3);
+            card.setScaleX(1.02);
+            card.setScaleY(1.02);
+            card.setEffect(popShadow());
+        });
+        card.setOnMouseExited(e -> {
+            card.setTranslateY(0);
+            card.setScaleX(1.0);
+            card.setScaleY(1.0);
+            card.setEffect(softShadow());
+        });
+        HBox.setHgrow(card, Priority.ALWAYS);
         return card;
+    }
+
+    private void applyPopButtonStyle(Button btn,
+                                     String baseBg, String baseText,
+                                     String hoverBg, String hoverText,
+                                     String borderColor) {
+        String base =
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: " + baseBg + ";" +
+                "-fx-text-fill: " + baseText + ";" +
+                "-fx-font-size: 13.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 11 22;" +
+                "-fx-border-color: " + borderColor + ";" +
+                "-fx-border-width: 1.3;" +
+                "-fx-background-radius: 10;" +
+                "-fx-border-radius: 10;" +
+                "-fx-cursor: hand;";
+        String hover =
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: " + hoverBg + ";" +
+                "-fx-text-fill: " + hoverText + ";" +
+                "-fx-font-size: 13.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 11 22;" +
+                "-fx-border-color: " + GREEN_DARK + ";" +
+                "-fx-border-width: 1.5;" +
+                "-fx-background-radius: 10;" +
+                "-fx-border-radius: 10;" +
+                "-fx-cursor: hand;";
+        btn.setStyle(base);
+        btn.setEffect(softShadow());
+        btn.setOnMouseEntered(e -> {
+            if (!btn.isDisabled()) {
+                btn.setStyle(hover);
+                btn.setTranslateY(-2);
+                btn.setScaleX(1.02);
+                btn.setScaleY(1.02);
+            }
+        });
+        btn.setOnMouseExited(e -> {
+            btn.setStyle(base);
+            btn.setTranslateY(0);
+            btn.setScaleX(1.0);
+            btn.setScaleY(1.0);
+        });
+    }
+
+    private DropShadow softShadow() {
+        DropShadow shadow = new DropShadow();
+        shadow.setRadius(10);
+        shadow.setOffsetY(3);
+        shadow.setColor(Color.rgb(16, 56, 40, 0.07));
+        return shadow;
+    }
+
+    private DropShadow popShadow() {
+        DropShadow shadow = new DropShadow();
+        shadow.setRadius(18);
+        shadow.setOffsetY(6);
+        shadow.setColor(Color.rgb(216, 184, 116, 0.35));
+        return shadow;
     }
 
     public static void main(String[] args) {
