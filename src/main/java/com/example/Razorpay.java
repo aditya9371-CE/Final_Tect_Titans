@@ -1,181 +1,3 @@
-// package com.example;
-
-// import java.awt.Desktop;
-// import java.net.URI;
-// import java.net.http.HttpClient;
-// import java.net.http.HttpRequest;
-// import java.net.http.HttpResponse;
-// import java.nio.charset.StandardCharsets;
-// import java.util.Base64;
-
-// import org.json.JSONObject;
-
-// import javafx.geometry.Insets;
-// import javafx.geometry.Pos;
-// import javafx.scene.Parent;
-// import javafx.scene.control.Alert;
-// import javafx.scene.control.Button;
-// import javafx.scene.control.Label;
-// import javafx.scene.control.TextField;
-// import javafx.scene.layout.VBox;
-
-// public class Razorpay {
-
-//     private static final String DEFAULT_KEY_ID = "rzp_test_UEn0byK9Af6Fak";
-//     private static final String DEFAULT_KEY_SECRET = "c16shkIM3u1tYN9tvNbAZYAE";
-
-//     private static String resolveKeyId() {
-//         String env = System.getenv("RAZORPAY_KEY_ID");
-//         return (env == null || env.isBlank()) ? DEFAULT_KEY_ID : env.trim();
-//     }
-
-//     private static String resolveKeySecret() {
-//         String env = System.getenv("RAZORPAY_KEY_SECRET");
-//         return (env == null || env.isBlank()) ? DEFAULT_KEY_SECRET : env.trim();
-//     }
-
-//     public Parent getView() {
-
-//         Label titleLabel = new Label("Razorpay Payment");
-//         titleLabel.setStyle(
-//                 "-fx-font-size: 28px;" +
-//                 "-fx-font-weight: bold;"
-//         );
-
-//         Label amountLabel = new Label("Enter Amount");
-
-//         TextField amountField = new TextField();
-//         amountField.setPromptText("Enter amount");
-//         amountField.setMaxWidth(320);
-//         amountField.setStyle(
-//                 "-fx-padding: 12px;" +
-//                 "-fx-font-size: 15px;"
-//         );
-
-//         Button payButton = new Button("Pay Now");
-//         payButton.setStyle(
-//                 "-fx-background-color: #2563EB;" +
-//                 "-fx-text-fill: white;" +
-//                 "-fx-font-size: 16px;" +
-//                 "-fx-font-weight: bold;" +
-//                 "-fx-padding: 12px 40px;" +
-//                 "-fx-background-radius: 8px;"
-//         );
-
-//         payButton.setOnAction(event -> {
-//             try {
-//                 String amountText = amountField.getText();
-//                 if (amountText == null || amountText.trim().isEmpty()) {
-//                     showError("Please enter amount");
-//                     return;
-//                 }
-
-//                 double amount = Double.parseDouble(amountText.trim());
-//                 if (amount <= 0) {
-//                     showError("Please enter valid amount");
-//                     return;
-//                 }
-
-//                 startPaymentLink(amount, null, "AI Startup Builder Payment");
-//             } catch (NumberFormatException e) {
-//                 showError("Amount must be a number");
-//             } catch (Exception e) {
-//                 e.printStackTrace();
-//                 showError(e.getMessage() != null ? e.getMessage() : "Unable to start payment");
-//             }
-//         });
-
-//         VBox root = new VBox(
-//                 20,
-//                 titleLabel,
-//                 amountLabel,
-//                 amountField,
-//                 payButton
-//         );
-
-//         root.setAlignment(Pos.CENTER);
-//         root.setPadding(new Insets(40));
-//         root.setStyle("-fx-background-color: #F5F7FB;");
-
-//         return root;
-//     }
-
-//     public static String startPaymentLink(
-//             double amount,
-//             String orderId,
-//             String description
-//     ) throws Exception {
-//         String shortUrl = createPaymentLink(amount, orderId, description);
-
-//         if (Desktop.isDesktopSupported()) {
-//             Desktop.getDesktop().browse(new URI(shortUrl));
-//         }
-
-//         return shortUrl;
-//     }
-
-//     public static String createPaymentLink(
-//             double amount,
-//             String orderId,
-//             String description
-//     ) throws Exception {
-
-//         if (amount <= 0) {
-//             throw new IllegalArgumentException("Amount must be greater than 0.");
-//         }
-
-//         long amountInPaise = Math.round(amount * 100);
-
-//         JSONObject requestBody = new JSONObject();
-//         requestBody.put("amount", amountInPaise);
-//         requestBody.put("currency", "INR");
-//         requestBody.put(
-//                 "description",
-//                 (description == null || description.isBlank())
-//                         ? (orderId == null || orderId.isBlank()
-//                                 ? "AI Startup Builder Payment"
-//                                 : "My Dairy Farm - Order " + orderId)
-//                         : description
-//         );
-
-//         if (orderId != null && !orderId.isBlank() && !"N/A".equalsIgnoreCase(orderId)) {
-//             requestBody.put("reference_id", orderId);
-//         }
-
-//         String credentials = resolveKeyId() + ":" + resolveKeySecret();
-//         String encodedCredentials = Base64.getEncoder()
-//                 .encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
-
-//         HttpRequest request = HttpRequest.newBuilder()
-//                 .uri(URI.create("https://api.razorpay.com/v1/payment_links"))
-//                 .header("Authorization", "Basic " + encodedCredentials)
-//                 .header("Content-Type", "application/json")
-//                 .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString()))
-//                 .build();
-
-//         HttpClient client = HttpClient.newHttpClient();
-//         HttpResponse<String> response =
-//                 client.send(request, HttpResponse.BodyHandlers.ofString());
-
-//         System.out.println("Razorpay Response : " + response.body());
-
-//         if (response.statusCode() < 200 || response.statusCode() >= 300) {
-//             throw new RuntimeException("Razorpay Error : " + response.body());
-//         }
-
-//         JSONObject responseJson = new JSONObject(response.body());
-//         return responseJson.getString("short_url");
-//     }
-
-//     private static void showError(String message) {
-//         Alert alert = new Alert(Alert.AlertType.ERROR);
-//         alert.setTitle("Payment Error");
-//         alert.setHeaderText(null);
-//         alert.setContentText(message);
-//         alert.showAndWait();
-//     }
-// }
-
 package com.example;
 
 import com.example.Controller.AuthController;
@@ -188,10 +10,12 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.awt.Desktop;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -219,6 +43,12 @@ public class Razorpay {
     private static String resolveKeySecret() {
         String env = System.getenv("RAZORPAY_KEY_SECRET");
         return (env == null || env.isBlank()) ? DEFAULT_KEY_SECRET : env.trim();
+    }
+
+    private static String basicAuthHeader() {
+        String credentials = resolveKeyId() + ":" + resolveKeySecret();
+        return "Basic " + Base64.getEncoder()
+                .encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
     }
 
     public Parent getView() {
@@ -333,6 +163,16 @@ public class Razorpay {
         return result.shortUrl();
     }
 
+    public static PaymentLinkResult startPaymentLinkWithResult(
+            double amount,
+            String orderId,
+            String description
+    ) throws Exception {
+        PaymentLinkResult result = createPaymentLinkDetails(amount, orderId, description);
+        openInBrowser(result.shortUrl());
+        return result;
+    }
+
     public static String createPaymentLink(
             double amount,
             String orderId,
@@ -395,14 +235,10 @@ public class Razorpay {
             requestBody.put("customer", customer);
         }
 
-        String credentials = resolveKeyId() + ":" + resolveKeySecret();
-        String encodedCredentials = Base64.getEncoder()
-                .encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
-
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(PAYMENT_LINKS_URL))
                 .timeout(Duration.ofSeconds(25))
-                .header("Authorization", "Basic " + encodedCredentials)
+                .header("Authorization", basicAuthHeader())
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString()))
                 .build();
@@ -425,6 +261,63 @@ public class Razorpay {
         String id = responseJson.optString("id", "plink_" + System.currentTimeMillis());
         String status = responseJson.optString("status", "created");
         return new PaymentLinkResult(id, shortUrl, status);
+    }
+
+    public static String fetchPaymentLinkStatus(String paymentLinkId) throws Exception {
+        if (paymentLinkId == null || paymentLinkId.isBlank()) {
+            throw new IllegalArgumentException("Payment link ID is required.");
+        }
+        String encodedId = URLEncoder.encode(paymentLinkId.trim(), StandardCharsets.UTF_8);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(PAYMENT_LINKS_URL + "/" + encodedId))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", basicAuthHeader())
+                .GET()
+                .build();
+
+        HttpResponse<String> response =
+                HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new RuntimeException("Razorpay status check failed (" + response.statusCode() + "): " + response.body());
+        }
+
+        JSONObject json = new JSONObject(response.body());
+        return json.optString("status", "unknown");
+    }
+
+    public static boolean isPaymentLinkPaid(String paymentLinkId) throws Exception {
+        if (paymentLinkId == null || paymentLinkId.isBlank()) return false;
+        String encodedId = URLEncoder.encode(paymentLinkId.trim(), StandardCharsets.UTF_8);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(PAYMENT_LINKS_URL + "/" + encodedId))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", basicAuthHeader())
+                .GET()
+                .build();
+
+        HttpResponse<String> response =
+                HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            return false;
+        }
+
+        JSONObject json = new JSONObject(response.body());
+        if ("paid".equalsIgnoreCase(json.optString("status", ""))) {
+            return true;
+        }
+
+        JSONArray payments = json.optJSONArray("payments");
+        if (payments == null) return false;
+
+        for (int i = 0; i < payments.length(); i++) {
+            JSONObject p = payments.optJSONObject(i);
+            if (p == null) continue;
+            String st = p.optString("status", "").toLowerCase();
+            if ("captured".equals(st) || "authorized".equals(st) || "paid".equals(st)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void openInBrowser(String url) {

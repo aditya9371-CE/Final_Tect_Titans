@@ -4,8 +4,6 @@ import com.example.Controller.AuthController;
 import com.example.Controller.FirestoreProductService;
 import com.example.View.Farmer.AddProduct.Product;
 import com.example.View.HomePage;
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
@@ -31,7 +29,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
-import javafx.util.Duration;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -76,7 +73,6 @@ public class TransportDashboard extends Application {
     private ActiveSection activeSection = ActiveSection.NEW_REQUESTS;
     private TodaySnapshot latestSnapshot = new TodaySnapshot(List.of(), List.of());
     private String lastSelectedOrderId = "";
-    private Timeline autoPollTimeline;
 
     private VBox requestsBoxCard, pickupsBoxCard, panel1RequestsList, panel2PickupsList;
     private Label newRequestsCountLabel, scheduledPickupsCountLabel, syncStatusLabel;
@@ -97,18 +93,10 @@ public class TransportDashboard extends Application {
             primaryStage.setMaximized(true);
             primaryStage.show();
         }
-        startAutoPolling();
-    }
-
-    private void startAutoPolling() {
-        if (autoPollTimeline != null) autoPollTimeline.stop();
-        autoPollTimeline = new Timeline(new KeyFrame(Duration.seconds(15), e -> fetchTodayTransportMetrics()));
-        autoPollTimeline.setCycleCount(Timeline.INDEFINITE);
-        autoPollTimeline.play();
+        fetchTodayTransportMetrics();
     }
 
     private void redirectToHome() {
-        if (autoPollTimeline != null) autoPollTimeline.stop();
         try {
             new HomePage().start(primaryStage != null ? primaryStage : new Stage());
         } catch (Exception e) {
@@ -223,7 +211,7 @@ public class TransportDashboard extends Application {
                 ? "Good Morning, " + managerName : "Good Morning, Transport Manager");
         heading.setStyle("-fx-font-size: 26px; -fx-font-weight: bold; -fx-text-fill: #114e3e;");
 
-        syncStatusLabel = new Label("Syncing today's requests & pickups from Firestore...");
+        syncStatusLabel = new Label("Syncing today's paid requests & pickups from Firestore...");
         syncStatusLabel.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #4f6358;");
 
         Button btnSchedule = actionButton("+ Schedule Collection");
@@ -358,8 +346,14 @@ public class TransportDashboard extends Application {
         });
     }
 
+    private boolean isPaidStatus(String raw) {
+        if (raw == null) return false;
+        String s = raw.trim().toLowerCase();
+        return "paid".equals(s) || "captured".equals(s) || "success".equals(s) || "completed".equals(s);
+    }
+
     private void fetchTodayTransportMetrics() {
-        if (syncStatusLabel != null) syncStatusLabel.setText("Syncing today's orders & pickups from Firestore...");
+        if (syncStatusLabel != null) syncStatusLabel.setText("Syncing today's paid orders & pickups from Firestore...");
         Task<TodaySnapshot> task = new Task<>() {
             @Override protected TodaySnapshot call() {
                 LocalDate today = LocalDate.now(ZoneId.systemDefault());
@@ -397,10 +391,21 @@ public class TransportDashboard extends Application {
                             continue;
                         }
                         if (currentUid != null && !currentUid.isBlank() && csvContains(FirestoreProductService.getStr(f, "rejectedByCsv"), currentUid)) continue;
-                        String dateRaw = firstNonBlank(FirestoreProductService.getStr(f, "paidAt"), FirestoreProductService.getStr(f, "date"), FirestoreProductService.getStr(f, "createdAt"), FirestoreProductService.getStr(f, "updatedAt"));
-                        if (!isSameDayAsToday(dateRaw, today) || !seenOrderIds.add(orderId)) continue;
 
                         JSONObject ord = orderFieldsById.get(orderId);
+                        String payStatus = firstNonBlank(
+                                FirestoreProductService.getStr(f, "paymentStatus"),
+                                ord != null ? FirestoreProductService.getStr(ord, "paymentStatus") : ""
+                        );
+                        String paidAt = firstNonBlank(
+                                FirestoreProductService.getStr(f, "paidAt"),
+                                ord != null ? FirestoreProductService.getStr(ord, "paidAt") : ""
+                        );
+                        if (!isPaidStatus(payStatus) && paidAt.isBlank()) continue;
+
+                        String dateRaw = firstNonBlank(paidAt, FirestoreProductService.getStr(f, "date"), FirestoreProductService.getStr(f, "createdAt"), FirestoreProductService.getStr(f, "updatedAt"));
+                        if (!isSameDayAsToday(dateRaw, today) || !seenOrderIds.add(orderId)) continue;
+
                         ItemMeta meta = extractFirstItemMeta(ord, imgLookup);
                         todayRequests.add(new RequestCardEntry(
                                 orderId, meta.name(), meta.image(),
@@ -409,7 +414,7 @@ public class TransportDashboard extends Application {
                                 ord != null ? firstNonBlank(FirestoreProductService.getStr(ord, "summary"), meta.name()) : meta.name(),
                                 FirestoreProductService.getNum(f, "transportAmount"),
                                 ord != null ? FirestoreProductService.getNum(ord, "totalAmount") : 0.0,
-                                status, today.toString()
+                                "PAID • " + status, today.toString()
                         ));
                     }
                 }
@@ -419,12 +424,16 @@ public class TransportDashboard extends Application {
                         String orderId = e.getKey();
                         JSONObject f = e.getValue();
                         if (closedOrderIds.contains(orderId) || !seenOrderIds.add(orderId)) continue;
-                        String dateRaw = firstNonBlank(FirestoreProductService.getStr(f, "confirmedAt"), FirestoreProductService.getStr(f, "createdAt"), FirestoreProductService.getStr(f, "orderDate"), FirestoreProductService.getStr(f, "updatedAt"));
-                        if (!isSameDayAsToday(dateRaw, today)) continue;
+
+                        String lp = FirestoreProductService.getStr(f, "paymentStatus");
+                        if (!isPaidStatus(lp)) continue;
+
                         String lo = firstNonBlank(FirestoreProductService.getStr(f, "orderStatus"), FirestoreProductService.getStr(f, "status")).toLowerCase();
-                        String lp = FirestoreProductService.getStr(f, "paymentStatus").toLowerCase();
                         if (lo.contains("deliver") || lo.contains("cancel") || lo.contains("complet") || lo.contains("assign") || lo.contains("schedule")) continue;
-                        if (!("paid".equals(lp) || lo.contains("confirm") || lo.contains("paid") || lo.contains("reassign"))) continue;
+
+                        String dateRaw = firstNonBlank(FirestoreProductService.getStr(f, "paidAt"), FirestoreProductService.getStr(f, "confirmedAt"), FirestoreProductService.getStr(f, "createdAt"), FirestoreProductService.getStr(f, "orderDate"), FirestoreProductService.getStr(f, "updatedAt"));
+                        if (!isSameDayAsToday(dateRaw, today)) continue;
+
                         ItemMeta meta = extractFirstItemMeta(f, imgLookup);
                         todayRequests.add(new RequestCardEntry(
                                 orderId, meta.name(), meta.image(),
@@ -462,7 +471,7 @@ public class TransportDashboard extends Application {
             newRequestsCountLabel.setText(String.valueOf(snap.todayRequests().size()));
             scheduledPickupsCountLabel.setText(String.valueOf(snap.todayPickups().size()));
             renderTodayLists();
-            syncStatusLabel.setText("Synced today's Firestore data (auto-refresh 15s).");
+            syncStatusLabel.setText("Synced today's paid Firestore data (manual refresh).");
         });
         Thread worker = new Thread(task); worker.setDaemon(true); worker.start();
     }

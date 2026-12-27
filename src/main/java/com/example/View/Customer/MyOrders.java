@@ -2,6 +2,7 @@ package com.example.View.Customer;
 
 import com.example.Controller.AuthController;
 import com.example.Controller.FirestoreProductService;
+import javafx.animation.ScaleTransition;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -12,8 +13,10 @@ import javafx.scene.Parent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -21,6 +24,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+import javafx.util.Duration;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -37,6 +41,22 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class MyOrders {
+
+    private static final String FONT_FAMILY = "Poppins";
+    private static final String FOREST_GREEN = "#144633";
+    private static final String PAGE_BG = "#F4F3E8";
+    private static final String BORDER_GOLD = "#E2CE9F";
+    private static final String TEXT_DARK = "#1A2E23";
+    private static final String TEXT_MUTED = "#4F6358";
+
+    private static final String HERO_STYLE =
+            "-fx-font-family: '" + FONT_FAMILY + "';" +
+            "-fx-background-color: linear-gradient(to right, #DDF2E6, #F7EBC9);" +
+            "-fx-background-radius: 18;" +
+            "-fx-border-color: " + BORDER_GOLD + ";" +
+            "-fx-border-width: 1.2;" +
+            "-fx-border-radius: 18;" +
+            "-fx-effect: dropshadow(gaussian, rgba(20,70,51,0.08), 14, 0, 0, 4);";
 
     private VBox content;
     private VBox ordersContainer;
@@ -125,52 +145,131 @@ public class MyOrders {
     // CREATE PAGE
     private void createPage() {
         content = new VBox(20);
-        content.setPadding(new Insets(30));
-        content.setStyle("-fx-background-color: #f4f7f5;");
+        content.setPadding(new Insets(28));
+        content.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-background-color: " + PAGE_BG + ";");
+
+        Label eyebrow = new Label("✦  MY DAIRY FARM • CUSTOMER ORDERS");
+        eyebrow.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 11));
+        eyebrow.setStyle(
+                "-fx-font-family: '" + FONT_FAMILY + "';" +
+                "-fx-background-color: #F6E2B3;" +
+                "-fx-text-fill: #5C4312;" +
+                "-fx-font-size: 11px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 5 12;" +
+                "-fx-background-radius: 999;"
+        );
 
         Label title = new Label("My Orders");
-        title.setFont(Font.font("Arial", FontWeight.BOLD, 28));
-        title.setTextFill(Color.web("#114e3e"));
-        title.setStyle("-fx-text-fill: #114e3e; -fx-font-size: 28px; -fx-font-weight: bold;");
+        title.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 28));
+        title.setTextFill(Color.web(TEXT_DARK));
+        title.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-text-fill: " + TEXT_DARK + "; -fx-font-size: 28px; -fx-font-weight: bold;");
 
         Label subtitle = new Label("View and manage your dairy product orders synced with Firestore.");
-        subtitle.setStyle("-fx-font-size: 14px; -fx-text-fill: #66756d;");
+        subtitle.setFont(Font.font(FONT_FAMILY, 13.5));
+        subtitle.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-font-size: 13.5px; -fx-text-fill: " + TEXT_MUTED + ";");
 
-        VBox titleBox = new VBox(4, title, subtitle);
+        VBox titleBox = new VBox(6, eyebrow, title, subtitle);
 
         refreshBtn = new Button("↻ Refresh");
-        refreshBtn.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-text-fill: #114e3e;" +
+        refreshBtn.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 13));
+        String refreshBaseStyle =
+                "-fx-font-family: '" + FONT_FAMILY + "';" +
+                "-fx-background-color: rgba(255,255,255,0.92);" +
+                "-fx-text-fill: " + FOREST_GREEN + ";" +
                 "-fx-font-weight: bold;" +
-                "-fx-padding: 8 14;" +
-                "-fx-background-radius: 8;" +
-                "-fx-border-color: #cfe0d5;" +
-                "-fx-border-radius: 8;" +
-                "-fx-cursor: hand;"
-        );
+                "-fx-padding: 10 16;" +
+                "-fx-background-radius: 10;" +
+                "-fx-border-color: " + BORDER_GOLD + ";" +
+                "-fx-border-radius: 10;" +
+                "-fx-cursor: hand;";
+        refreshBtn.setStyle(refreshBaseStyle);
+
+        Tooltip refreshTooltip = new Tooltip("Refresh orders from Firestore");
+        refreshTooltip.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-font-size: 12px;");
+        refreshBtn.setTooltip(refreshTooltip);
+
         refreshBtn.setOnAction(e -> {
             FIRESTORE_SERVICE.invalidateCache("orders");
             fetchOrdersFromFirestore(true);
         });
 
+        ScaleTransition popIn = new ScaleTransition(Duration.millis(140), refreshBtn);
+        popIn.setToX(1.08);
+        popIn.setToY(1.08);
+
+        ScaleTransition popOut = new ScaleTransition(Duration.millis(140), refreshBtn);
+        popOut.setToX(1.0);
+        popOut.setToY(1.0);
+
+        refreshBtn.setOnMouseEntered(e -> {
+            popOut.stop();
+            popIn.playFromStart();
+            refreshBtn.setStyle(
+                    "-fx-font-family: '" + FONT_FAMILY + "';" +
+                    "-fx-background-color: #E7F4EC;" +
+                    "-fx-text-fill: " + FOREST_GREEN + ";" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-padding: 10 16;" +
+                    "-fx-background-radius: 10;" +
+                    "-fx-border-color: " + FOREST_GREEN + ";" +
+                    "-fx-border-width: 1.4;" +
+                    "-fx-border-radius: 10;" +
+                    "-fx-effect: dropshadow(gaussian, rgba(20,70,51,0.22), 12, 0, 0, 4);" +
+                    "-fx-cursor: hand;"
+            );
+        });
+
+        refreshBtn.setOnMouseExited(e -> {
+            popIn.stop();
+            popOut.playFromStart();
+            refreshBtn.setStyle(refreshBaseStyle);
+        });
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox header = new HBox(12, titleBox, spacer, refreshBtn);
+        HBox header = new HBox(16, titleBox, spacer, refreshBtn);
         header.setAlignment(Pos.CENTER_LEFT);
+        header.setPadding(new Insets(22, 26, 22, 26));
+        header.setStyle(HERO_STYLE);
 
         statusLabel = new Label("Syncing orders...");
-        statusLabel.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #4f6358;");
+        statusLabel.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 12.5));
+        statusLabel.setStyle(
+                "-fx-font-family: '" + FONT_FAMILY + "';" +
+                "-fx-background-color: #E7F4EC;" +
+                "-fx-text-fill: " + FOREST_GREEN + ";" +
+                "-fx-font-size: 12.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 8 14;" +
+                "-fx-background-radius: 999;" +
+                "-fx-border-color: #B9DEC8;" +
+                "-fx-border-radius: 999;"
+        );
 
-        ordersContainer = new VBox(15);
+        ordersContainer = new VBox(16);
+        ordersContainer.setPadding(new Insets(6));
+        ordersContainer.setStyle("-fx-font-family: '" + FONT_FAMILY + "';");
 
         ScrollPane scrollPane = new ScrollPane(ordersContainer);
         scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+        scrollPane.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-background-color: transparent; -fx-background: transparent;");
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
 
-        content.getChildren().addAll(header, statusLabel, scrollPane);
+        VBox ordersSection = new VBox(scrollPane);
+        ordersSection.setPadding(new Insets(14));
+        ordersSection.setStyle(
+                "-fx-font-family: '" + FONT_FAMILY + "';" +
+                "-fx-background-color: rgba(255, 255, 255, 0.58);" +
+                "-fx-background-radius: 18;" +
+                "-fx-border-color: " + BORDER_GOLD + ";" +
+                "-fx-border-width: 1.5;" +
+                "-fx-border-radius: 18;"
+        );
+        VBox.setVgrow(ordersSection, Priority.ALWAYS);
+
+        content.getChildren().addAll(header, statusLabel, ordersSection);
 
         applyPendingUpdates();
         displayOrders();
@@ -307,77 +406,150 @@ public class MyOrders {
         ordersContainer.getChildren().clear();
 
         if (orders.isEmpty()) {
-            VBox emptyBox = new VBox(10);
-            emptyBox.setPadding(new Insets(35));
+            VBox emptyBox = new VBox(8);
+            emptyBox.setAlignment(Pos.CENTER);
+            emptyBox.setPadding(new Insets(42));
             emptyBox.setStyle(
-                    "-fx-background-color: white;" +
-                    "-fx-background-radius: 12;"
+                    "-fx-font-family: '" + FONT_FAMILY + "';" +
+                    "-fx-background-color: linear-gradient(to right, #EAF3FF, #F4F8FF);" +
+                    "-fx-background-radius: 16;" +
+                    "-fx-border-color: #BDD3F5;" +
+                    "-fx-border-style: dashed;" +
+                    "-fx-border-width: 1.5;" +
+                    "-fx-border-radius: 16;"
             );
 
             Label empty = new Label("📦 No orders available yet.");
-            empty.setFont(Font.font(18));
-            empty.setTextFill(Color.GRAY);
-            empty.setStyle("-fx-text-fill: #66756d; -fx-font-size: 18px;");
+            empty.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 18));
+            empty.setTextFill(Color.web(FOREST_GREEN));
+            empty.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-text-fill: " + FOREST_GREEN + "; -fx-font-size: 18px; -fx-font-weight: bold;");
 
-            emptyBox.getChildren().add(empty);
+            Label hint = new Label("Orders placed from your cart will appear here with live status updates.");
+            hint.setFont(Font.font(FONT_FAMILY, 13));
+            hint.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-text-fill: " + TEXT_MUTED + "; -fx-font-size: 13px;");
+
+            emptyBox.getChildren().addAll(empty, hint);
             ordersContainer.getChildren().add(emptyBox);
             return;
         }
 
-        for (Order order : orders) {
-            ordersContainer.getChildren().add(createOrderCard(order));
+        for (int i = 0; i < orders.size(); i++) {
+            ordersContainer.getChildren().add(createOrderCard(orders.get(i), i));
         }
     }
 
-    // ORDER CARD
-    private VBox createOrderCard(Order order) {
-        VBox card = new VBox(10);
-        card.setPadding(new Insets(20));
-        card.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 12;" +
-                "-fx-border-color: #dce8e0;" +
-                "-fx-border-width: 1.2;" +
-                "-fx-border-radius: 12;"
-        );
-
+    // COLORFUL ORDER CARD (border stays in BORDER_GOLD)
+    private VBox createOrderCard(Order order, int index) {
         String displayId = (order.orderId == null || order.orderId.isBlank()) ? "N/A" : order.orderId;
         String displayDate = (order.date == null || order.date.isBlank()) ? LocalDate.now().toString() : order.date;
         String displayProducts = (order.products == null || order.products.isBlank()) ? "Dairy Pack" : order.products;
         String displayStatus = (order.status == null || order.status.isBlank()) ? "Pending" : order.status;
 
-        Label orderId = new Label("Order ID: " + displayId);
-        orderId.setFont(Font.font("Arial", FontWeight.BOLD, 17));
-        orderId.setStyle("-fx-text-fill: #114e3e; -fx-font-weight: bold; -fx-font-size: 17px;");
-
-        Label date = new Label("Order Date: " + displayDate);
-        date.setStyle("-fx-text-fill: #4f6358; -fx-font-size: 13.5px;");
-
-        Label products = new Label("Products: " + displayProducts);
-        products.setWrapText(true);
-        products.setStyle("-fx-text-fill: #1f2d26; -fx-font-size: 14px;");
-
-        Label amount = new Label("Total Amount: ₹" + String.format("%.2f", order.total));
-        amount.setStyle("-fx-text-fill: #114e3e; -fx-font-weight: bold; -fx-font-size: 16px;");
-
-        Label status = new Label("Status: " + displayStatus);
+        String cardBg;
         if ("Cancelled".equalsIgnoreCase(displayStatus)) {
-            status.setStyle("-fx-text-fill: #c0392b; -fx-font-weight: bold; -fx-font-size: 14px;");
+            cardBg = "linear-gradient(to right, #FFF2F2, #FFE8EC)";
         } else if ("Confirmed".equalsIgnoreCase(displayStatus)
                 || "CONFIRMED".equalsIgnoreCase(displayStatus)
                 || "Paid".equalsIgnoreCase(displayStatus)) {
-            status.setStyle("-fx-text-fill: #219653; -fx-font-weight: bold; -fx-font-size: 14px;");
+            cardBg = "linear-gradient(to right, #E6F8EE, #F3FBF6)";
         } else {
-            status.setStyle("-fx-text-fill: #d97706; -fx-font-weight: bold; -fx-font-size: 14px;");
+            String[] pendingGradients = {
+                    "linear-gradient(to right, #FFF6E0, #E9F6EE)",
+                    "linear-gradient(to right, #EAF3FF, #F6EEFF)",
+                    "linear-gradient(to right, #E8F8F3, #FFF4DC)"
+            };
+            cardBg = pendingGradients[index % pendingGradients.length];
         }
 
-        Button cancelButton = new Button("Cancel Order");
-        cancelButton.setStyle(
-                "-fx-background-color: #ffe5e5;" +
-                "-fx-text-fill: #c0392b;" +
+        VBox card = new VBox(12);
+        card.setPadding(new Insets(22));
+        card.setStyle(
+                "-fx-font-family: '" + FONT_FAMILY + "';" +
+                "-fx-background-color: " + cardBg + ";" +
+                "-fx-background-radius: 16;" +
+                "-fx-border-color: " + BORDER_GOLD + ";" +
+                "-fx-border-width: 1.5;" +
+                "-fx-border-radius: 16;" +
+                "-fx-effect: dropshadow(gaussian, rgba(20,70,51,0.09), 12, 0, 0, 3);"
+        );
+
+        Label orderId = new Label("Order ID: " + displayId);
+        orderId.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 17));
+        orderId.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-text-fill: " + FOREST_GREEN + "; -fx-font-weight: bold; -fx-font-size: 17px;");
+
+        Label status = new Label(displayStatus);
+        status.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 12));
+        if ("Cancelled".equalsIgnoreCase(displayStatus)) {
+            status.setStyle(
+                    "-fx-font-family: '" + FONT_FAMILY + "';" +
+                    "-fx-background-color: #FFD8D8;" +
+                    "-fx-text-fill: #A61B1B;" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-font-size: 12px;" +
+                    "-fx-padding: 5 12;" +
+                    "-fx-background-radius: 999;"
+            );
+        } else if ("Confirmed".equalsIgnoreCase(displayStatus)
+                || "CONFIRMED".equalsIgnoreCase(displayStatus)
+                || "Paid".equalsIgnoreCase(displayStatus)) {
+            status.setStyle(
+                    "-fx-font-family: '" + FONT_FAMILY + "';" +
+                    "-fx-background-color: #B9ECCE;" +
+                    "-fx-text-fill: " + FOREST_GREEN + ";" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-font-size: 12px;" +
+                    "-fx-padding: 5 12;" +
+                    "-fx-background-radius: 999;"
+            );
+        } else {
+            status.setStyle(
+                    "-fx-font-family: '" + FONT_FAMILY + "';" +
+                    "-fx-background-color: #FBE0A6;" +
+                    "-fx-text-fill: #6E4706;" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-font-size: 12px;" +
+                    "-fx-padding: 5 12;" +
+                    "-fx-background-radius: 999;"
+            );
+        }
+
+        Region topSpacer = new Region();
+        HBox.setHgrow(topSpacer, Priority.ALWAYS);
+        HBox topRow = new HBox(10, orderId, topSpacer, status);
+        topRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label date = new Label("Order Date: " + displayDate);
+        date.setFont(Font.font(FONT_FAMILY, 13.5));
+        date.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-text-fill: " + TEXT_MUTED + "; -fx-font-size: 13.5px;");
+
+        Label products = new Label("Products: " + displayProducts);
+        products.setFont(Font.font(FONT_FAMILY, FontWeight.MEDIUM, 14));
+        products.setWrapText(true);
+        products.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-text-fill: " + TEXT_DARK + "; -fx-font-size: 14px;");
+
+        Label amount = new Label("Total Amount: ₹" + String.format("%.2f", order.total));
+        amount.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 15));
+        amount.setStyle(
+                "-fx-font-family: '" + FONT_FAMILY + "';" +
+                "-fx-background-color: #CFE5FF;" +
+                "-fx-text-fill: #123B6B;" +
                 "-fx-font-weight: bold;" +
-                "-fx-background-radius: 7;" +
-                "-fx-padding: 9 15;" +
+                "-fx-font-size: 15px;" +
+                "-fx-padding: 6 12;" +
+                "-fx-background-radius: 10;"
+        );
+
+        Button cancelButton = new Button("Cancel Order");
+        cancelButton.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 13));
+        cancelButton.setStyle(
+                "-fx-font-family: '" + FONT_FAMILY + "';" +
+                "-fx-background-color: #FFE5E5;" +
+                "-fx-text-fill: #B32B2B;" +
+                "-fx-font-weight: bold;" +
+                "-fx-border-color: #F2B8B8;" +
+                "-fx-border-radius: 10;" +
+                "-fx-background-radius: 10;" +
+                "-fx-padding: 9 16;" +
                 "-fx-cursor: hand;"
         );
 
@@ -388,6 +560,8 @@ public class MyOrders {
             confirmation.setTitle("Cancel Order");
             confirmation.setHeaderText("Cancel this order?");
             confirmation.setContentText("Are you sure you want to cancel " + displayId + "?");
+            DialogPane pane = confirmation.getDialogPane();
+            pane.setStyle("-fx-font-family: '" + FONT_FAMILY + "';");
 
             confirmation.showAndWait().ifPresent(response -> {
                 if (response == ButtonType.OK) {
@@ -429,7 +603,7 @@ public class MyOrders {
             });
         });
 
-        card.getChildren().addAll(orderId, date, products, amount, status, cancelButton);
+        card.getChildren().addAll(topRow, date, products, amount, cancelButton);
         return card;
     }
 
