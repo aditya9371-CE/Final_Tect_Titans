@@ -82,6 +82,10 @@ public class ImageUploadController {
         return uploadImage(file, "dairy_farm/transport/" + safeUid, null, false, true);
     }
 
+    public UploadResult uploadProductImage(File file, String folder) {
+        return uploadImage(file, folder, null, false, true);
+    }
+
     public UploadResult uploadImage(File file, String folder) {
         return uploadImage(file, folder, null, false, false);
     }
@@ -130,6 +134,7 @@ public class ImageUploadController {
         try {
             byte[] fileBytes = Files.readAllBytes(file.toPath());
             String endpoint = "https://api.cloudinary.com/v1_1/" + cloudName + "/image/upload";
+            System.out.println("Cloudinary Upload -> " + endpoint + " | preset=" + uploadPreset + " | folder=" + cleanFolder);
 
             UploadResult result = sendWithRetry(
                     file.getName(), ext, fileBytes, cleanFolder, cleanPublicId, overwrite, endpoint
@@ -169,6 +174,7 @@ public class ImageUploadController {
 
                 HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
                 int status = response.statusCode();
+                System.out.println("Cloudinary Response [" + status + "]: " + response.body());
 
                 if (status >= 500 && attempt < maxAttempts) {
                     continue;
