@@ -85,7 +85,6 @@ public class MyOrders {
         return content;
     }
 
-    // ADD NEW ORDER FROM MY CART
     public static void addOrder(String products, double total) {
         String id = "ORD" + orderCounter.getAndIncrement();
         String initialStatus = PENDING_STATUS_UPDATES.getOrDefault(id, "Pending");
@@ -110,7 +109,6 @@ public class MyOrders {
         }
     }
 
-    // Called from Payments.java when payment is completed
     public static void updateOrderStatus(String orderId, String newStatus) {
         if (orderId == null || orderId.isBlank() || "N/A".equalsIgnoreCase(orderId)) {
             return;
@@ -142,7 +140,6 @@ public class MyOrders {
         }
     }
 
-    // CREATE PAGE
     private void createPage() {
         content = new VBox(20);
         content.setPadding(new Insets(28));
@@ -401,7 +398,6 @@ public class MyOrders {
         }
     }
 
-    // DISPLAY ORDERS
     private void displayOrders() {
         ordersContainer.getChildren().clear();
 
@@ -438,7 +434,6 @@ public class MyOrders {
         }
     }
 
-    // COLORFUL ORDER CARD (border stays in BORDER_GOLD)
     private VBox createOrderCard(Order order, int index) {
         String displayId = (order.orderId == null || order.orderId.isBlank()) ? "N/A" : order.orderId;
         String displayDate = (order.date == null || order.date.isBlank()) ? LocalDate.now().toString() : order.date;
@@ -607,7 +602,6 @@ public class MyOrders {
         return card;
     }
 
-    // ORDER MODEL
     private static class Order {
         String orderId;
         String products;

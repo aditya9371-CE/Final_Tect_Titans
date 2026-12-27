@@ -319,11 +319,14 @@ public class CustomerProfilePage {
         File selected = chooser.showOpenDialog(avatarContainer.getScene().getWindow());
         if (selected == null) return;
 
-        Image localPreview = new Image(selected.toURI().toString(), 240, 240, false, true);
+        String localUri = selected.toURI().toString();
+        Image localPreview = new Image(localUri, 240, 240, false, true);
         if (!localPreview.isError()) {
             avatarImageView.setImage(localPreview);
             avatarFallbackLabel.setVisible(false);
         }
+        customer.setProfilePhoto(localUri);
+
         setAvatarDeepStyle(true, "#f59e0b");
         photoStatusBadge.setText("⏳ Uploading...");
 
@@ -349,7 +352,7 @@ public class CustomerProfilePage {
             if (res == null || !res.ok() || res.secureUrl() == null || res.secureUrl().isBlank()) {
                 String msg = (res != null && res.message() != null) ? res.message() : "Cloudinary upload failed.";
                 setAvatarDeepStyle(false, "#d6e9f7");
-                photoStatusBadge.setText("Upload Failed");
+                photoStatusBadge.setText("Local Photo Active");
                 statusLabel.setText("●  " + msg);
                 showAlert(msg);
                 return;
@@ -358,6 +361,7 @@ public class CustomerProfilePage {
             savedPhotoUrl = res.secureUrl();
             savedPhotoPublicId = res.publicId() == null ? "" : res.publicId();
             loadAvatarFromUrl(savedPhotoUrl);
+            customer.setProfilePhoto(savedPhotoUrl);
             statusLabel.setText("●  Photo uploaded to Cloudinary. Saving to Firestore...");
 
             String docId = (currentDocId != null && !currentDocId.isBlank())
@@ -372,7 +376,7 @@ public class CustomerProfilePage {
             uploadPhotoButton.setDisable(false);
             saveButton.setDisable(false);
             setAvatarDeepStyle(false, "#d6e9f7");
-            photoStatusBadge.setText("Upload Error");
+            photoStatusBadge.setText("Local Photo Active");
             statusLabel.setText("●  Error uploading photo to Cloudinary.");
             showAlert("Error uploading photo to Cloudinary.");
         });
@@ -408,6 +412,7 @@ public class CustomerProfilePage {
         avatarFallbackLabel.setVisible(false);
         setAvatarDeepStyle(true, GREEN_MID);
         if (photoStatusBadge != null) photoStatusBadge.setText("✓ Cloudinary Live");
+        customer.setProfilePhoto(url);
     }
 
     private void loadProfilePhotoFromAssets(String candidatePath) {
@@ -419,10 +424,12 @@ public class CustomerProfilePage {
         };
         for (Path path : candidates) {
             if (Files.exists(path)) {
-                Image img = new Image(path.toUri().toString(), 192, 192, false, true);
+                String uri = path.toUri().toString();
+                Image img = new Image(uri, 192, 192, false, true);
                 if (!img.isError()) {
                     avatarImageView.setImage(img);
                     avatarFallbackLabel.setVisible(false);
+                    customer.setProfilePhoto(uri);
                     return;
                 }
             }
@@ -521,6 +528,7 @@ public class CustomerProfilePage {
         emailField.setText(displayEmail);
         roleField.setText("CUSTOMER");
         updateSummaryCard(displayName, displayEmail, "CUSTOMER");
+        customer.setProfileName(displayName);
     }
 
     private void updateSummaryCard(String name, String email, String role) {
@@ -529,6 +537,7 @@ public class CustomerProfilePage {
         profileNameDisplay.setText(safeName);
         profileEmailDisplay.setText((email == null || email.isBlank()) ? "-" : email.trim());
         profileRoleDisplay.setText((role == null || role.isBlank()) ? "CUSTOMER" : role.trim().toUpperCase());
+        customer.setProfileName(safeName);
     }
 
     private void loadProfileFromFirestore() {
@@ -632,6 +641,9 @@ public class CustomerProfilePage {
             saveButton.setDisable(false);
             if (Boolean.TRUE.equals(task.getValue())) {
                 updateSummaryCard(name, emailField.getText(), roleField.getText());
+                if (savedPhotoUrl != null && !savedPhotoUrl.isBlank()) {
+                    customer.setProfilePhoto(savedPhotoUrl);
+                }
                 statusLabel.setText("●  Profile saved successfully.");
                 showAlert("Customer profile updated in Firestore.");
             } else {

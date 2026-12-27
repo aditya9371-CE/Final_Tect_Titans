@@ -37,7 +37,8 @@ import java.time.Instant;
 public class TransportProfilePage {
 
     private static final String FONT_FAMILY = "'Poppins', 'Segoe UI', 'Arial', sans-serif";
-    private static final String PAGE_BG = "#f7faf8";
+    private static final String PAGE_BG = "linear-gradient(to bottom right, #dcebe2, #e7f0ea, #eee6d5)";
+    private static final String LIGHT_GOLD = "#e3cb98";
     private static final String GREEN_DARK = "#103828";
     private static final String GREEN_MID = "#197a57";
     private static final String BLUE_ACCENT = "#1d6fa5";
@@ -78,12 +79,12 @@ public class TransportProfilePage {
         page.setStyle("-fx-background-color: " + PAGE_BG + "; -fx-font-family: " + FONT_FAMILY + ";");
 
         // ===== 1. HEADER BOX =====
-        Label eyebrow = new Label("MY DAIRY FARM  •  TRANSPORT PORTAL");
+        Label eyebrow = new Label("✦  MY DAIRY FARM  •  TRANSPORT PORTAL");
         eyebrow.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: #ffffff;-fx-text-fill: " + GREEN_DARK + ";" +
+                "-fx-background-color: #f8ecd2;-fx-text-fill: #8c6423;" +
                 "-fx-font-size: 11px;-fx-font-weight: bold;-fx-padding: 4 13;" +
-                "-fx-background-radius: 20;-fx-border-color: #a9dec6;-fx-border-radius: 20;"
+                "-fx-background-radius: 20;-fx-border-color: " + LIGHT_GOLD + ";-fx-border-radius: 20;"
         );
 
         Label heading = new Label("Transport Profile");
@@ -108,7 +109,7 @@ public class TransportProfilePage {
                 refreshButton,
                 "linear-gradient(to right, " + BLUE_ACCENT + ", #2b8bc9)", "#ffffff",
                 "linear-gradient(to right, #15527a, " + BLUE_ACCENT + ")", "#ffffff",
-                "#9cc9e8"
+                LIGHT_GOLD
         );
         refreshButton.setOnAction(e -> loadProfileFromFirestore());
 
@@ -117,8 +118,8 @@ public class TransportProfilePage {
         headerBox.setPadding(new Insets(24, 30, 24, 30));
         attachPopCardStyle(
                 headerBox,
-                "linear-gradient(to right, #cdeee0 0%, #dff2fc 52%, #eee6fa 100%)",
-                "#a8d5c2", "#197a57", 18
+                "linear-gradient(to right, #cdeee0 0%, #dff2fc 52%, #f4ead2 100%)",
+                LIGHT_GOLD, "#197a57", 20
         );
 
         // ===== 2. MAIN CONTENT =====
@@ -133,11 +134,11 @@ public class TransportProfilePage {
         identityCard.setPrefWidth(330);
         attachPopCardStyle(
                 identityCard,
-                "linear-gradient(to bottom, #dff4ea, #eef7fc, #f4eefc)",
-                "#b7d8cb", BLUE_ACCENT, 20
+                "linear-gradient(to bottom, #dff4ea, #eef7fc, #f4ead2)",
+                LIGHT_GOLD, BLUE_ACCENT, 20
         );
 
-        double avatarSize = 96.0;
+        double avatarSize = 98.0;
         avatarFallbackLabel = new Label("T");
         avatarFallbackLabel.setAlignment(Pos.CENTER);
         avatarFallbackLabel.setStyle(
@@ -157,14 +158,14 @@ public class TransportProfilePage {
         avatarContainer.setPrefSize(avatarSize, avatarSize);
         avatarContainer.setMinSize(avatarSize, avatarSize);
         avatarContainer.setMaxSize(avatarSize, avatarSize);
-        setAvatarDeepStyle(false, "#d6e9f7");
+        setAvatarDeepStyle(false, LIGHT_GOLD);
 
         uploadPhotoButton = new Button("📷   Upload Photo");
         applyPopButton(
                 uploadPhotoButton,
                 "linear-gradient(to right, #e7f2fc, #d3e8fa)", BLUE_ACCENT,
                 "linear-gradient(to right, #d3e8fa, #bddbf7)", GREEN_DARK,
-                "#9cc9e8"
+                LIGHT_GOLD
         );
         uploadPhotoButton.setOnAction(e -> handleUploadPhoto());
 
@@ -173,7 +174,7 @@ public class TransportProfilePage {
                 "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-font-size: 11px;-fx-font-weight: bold;-fx-text-fill: " + BLUE_ACCENT + ";" +
                 "-fx-background-color: #ffffff;-fx-padding: 3 10;-fx-background-radius: 12;" +
-                "-fx-border-color: #b7d6f2;-fx-border-radius: 12;"
+                "-fx-border-color: " + LIGHT_GOLD + ";-fx-border-radius: 12;"
         );
 
         profileNameDisplay = new Label("Transport Manager");
@@ -202,14 +203,14 @@ public class TransportProfilePage {
         Region cardDivider = new Region();
         cardDivider.setPrefHeight(1.4);
         cardDivider.setMaxWidth(Double.MAX_VALUE);
-        cardDivider.setStyle("-fx-background-color: #cde0d8;");
+        cardDivider.setStyle("-fx-background-color: " + LIGHT_GOLD + ";");
 
         Label activeBadge = new Label("●  Active Transport Session");
         activeBadge.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-font-size: 12.5px;-fx-font-weight: bold;-fx-text-fill: " + TEAL_ACCENT + ";" +
                 "-fx-background-color: #ffffff;-fx-padding: 7 16;-fx-background-radius: 14;" +
-                "-fx-border-color: #a9dec6;-fx-border-radius: 14;"
+                "-fx-border-color: " + LIGHT_GOLD + ";-fx-border-radius: 14;"
         );
 
         identityCard.getChildren().addAll(
@@ -224,7 +225,7 @@ public class TransportProfilePage {
         attachPopCardStyle(
                 formCard,
                 "linear-gradient(to bottom right, #ffffff, #f5faf7, #f5f2fc)",
-                "#c5d8d0", PURPLE_ACCENT, 20
+                LIGHT_GOLD, PURPLE_ACCENT, 20
         );
         HBox.setHgrow(formCard, Priority.ALWAYS);
 
@@ -236,7 +237,7 @@ public class TransportProfilePage {
 
         Region formDivider = new Region();
         formDivider.setPrefHeight(1.4);
-        formDivider.setStyle("-fx-background-color: linear-gradient(to right, #197a57, #1d6fa5, #6b3fa0);");
+        formDivider.setStyle("-fx-background-color: linear-gradient(to right, #197a57, #e3cb98, #6b3fa0);");
 
         nameField = styledTextField("Enter full name", "#197a57");
         emailField = styledTextField("Transport email", "#1d6fa5");
@@ -262,19 +263,19 @@ public class TransportProfilePage {
         col2.setHgrow(Priority.ALWAYS);
         formGrid.getColumnConstraints().addAll(col1, col2);
 
-        formGrid.add(coloredFieldBox("Full Name", nameField, "#e6f6ee", "#197a57", "#b5dfc9"), 0, 0);
-        formGrid.add(coloredFieldBox("Email Address", emailField, "#e7f2fc", "#1d6fa5", "#b7d6f2"), 1, 0);
-        formGrid.add(coloredFieldBox("Mobile Number", phoneField, "#f2ebfc", "#6b3fa0", "#d4c1f0"), 0, 1);
-        formGrid.add(coloredFieldBox("Role", roleField, "#e4f5f3", "#147d73", "#b2ded9"), 1, 1);
+        formGrid.add(coloredFieldBox("Full Name", nameField, "#e6f6ee", "#197a57", LIGHT_GOLD), 0, 0);
+        formGrid.add(coloredFieldBox("Email Address", emailField, "#e7f2fc", "#1d6fa5", LIGHT_GOLD), 1, 0);
+        formGrid.add(coloredFieldBox("Mobile Number", phoneField, "#f2ebfc", "#6b3fa0", LIGHT_GOLD), 0, 1);
+        formGrid.add(coloredFieldBox("Role", roleField, "#e4f5f3", "#147d73", LIGHT_GOLD), 1, 1);
 
-        VBox vehicleGroup = coloredFieldBox("Vehicle Number / Type", vehicleField, "#eaf5fb", "#155e75", "#b9d9ea");
+        VBox vehicleGroup = coloredFieldBox("Vehicle Number / Type", vehicleField, "#eaf5fb", "#155e75", LIGHT_GOLD);
 
         Button resetButton = new Button("↺   Reset");
         applyPopButton(
                 resetButton,
                 "linear-gradient(to right, #eee7fa, #dfd3f5)", PURPLE_ACCENT,
                 "linear-gradient(to right, #dfd3f5, #ccb8f0)", GREEN_DARK,
-                "#b8a0e3"
+                LIGHT_GOLD
         );
         resetButton.setOnAction(e -> populateFromSession());
 
@@ -283,7 +284,7 @@ public class TransportProfilePage {
                 saveButton,
                 "linear-gradient(to right, " + GREEN_MID + ", #239c70)", "#ffffff",
                 "linear-gradient(to right, " + GREEN_DARK + ", " + GREEN_MID + ")", "#ffffff",
-                "#a8dec8"
+                LIGHT_GOLD
         );
         saveButton.setOnAction(e -> saveProfileToFirestore());
 
@@ -305,7 +306,7 @@ public class TransportProfilePage {
         ScrollPane scrollPane = new ScrollPane(page);
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setStyle("-fx-background: " + PAGE_BG + "; -fx-background-color: " + PAGE_BG + "; -fx-border-color: transparent;");
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent; -fx-border-color: transparent;");
         return scrollPane;
     }
 
@@ -319,11 +320,14 @@ public class TransportProfilePage {
         File selected = chooser.showOpenDialog(avatarContainer.getScene().getWindow());
         if (selected == null) return;
 
-        Image localPreview = new Image(selected.toURI().toString(), 240, 240, false, true);
+        String localUri = selected.toURI().toString();
+        Image localPreview = new Image(localUri, 240, 240, false, true);
         if (!localPreview.isError()) {
             avatarImageView.setImage(localPreview);
             avatarFallbackLabel.setVisible(false);
         }
+        TransportDashboard.setProfilePhoto(localUri);
+
         setAvatarDeepStyle(true, "#f59e0b");
         photoStatusBadge.setText("⏳ Uploading...");
 
@@ -348,8 +352,8 @@ public class TransportProfilePage {
             ImageUploadController.UploadResult res = uploadTask.getValue();
             if (res == null || !res.ok() || res.secureUrl() == null || res.secureUrl().isBlank()) {
                 String msg = (res != null && res.message() != null) ? res.message() : "Cloudinary upload failed.";
-                setAvatarDeepStyle(false, "#d6e9f7");
-                photoStatusBadge.setText("Upload Failed");
+                setAvatarDeepStyle(false, LIGHT_GOLD);
+                photoStatusBadge.setText("Local Photo Active");
                 statusLabel.setText("●  " + msg);
                 showAlert(msg);
                 return;
@@ -358,6 +362,7 @@ public class TransportProfilePage {
             savedPhotoUrl = res.secureUrl();
             savedPhotoPublicId = res.publicId() == null ? "" : res.publicId();
             loadAvatarFromUrl(savedPhotoUrl);
+            TransportDashboard.setProfilePhoto(savedPhotoUrl);
             statusLabel.setText("●  Photo uploaded to Cloudinary. Saving to Firestore...");
 
             String docId = (currentDocId != null && !currentDocId.isBlank())
@@ -371,8 +376,8 @@ public class TransportProfilePage {
         uploadTask.setOnFailed(e -> {
             uploadPhotoButton.setDisable(false);
             saveButton.setDisable(false);
-            setAvatarDeepStyle(false, "#d6e9f7");
-            photoStatusBadge.setText("Upload Error");
+            setAvatarDeepStyle(false, LIGHT_GOLD);
+            photoStatusBadge.setText("Local Photo Active");
             statusLabel.setText("●  Error uploading photo to Cloudinary.");
             showAlert("Error uploading photo to Cloudinary.");
         });
@@ -384,16 +389,16 @@ public class TransportProfilePage {
 
     private void setAvatarDeepStyle(boolean deep, String borderHex) {
         if (avatarContainer == null) return;
-        double width = deep ? 4.5 : 3.0;
+        double width = deep ? 4.2 : 2.8;
         avatarContainer.setStyle(
                 "-fx-background-color: linear-gradient(to bottom right, " + GREEN_DARK + ", " + PURPLE_ACCENT + ");" +
-                "-fx-background-radius: 48;-fx-border-color: " + borderHex + ";" +
-                "-fx-border-width: " + width + ";-fx-border-radius: 48;"
+                "-fx-background-radius: 49;-fx-border-color: " + borderHex + ";" +
+                "-fx-border-width: " + width + ";-fx-border-radius: 49;"
         );
         DropShadow glow = new DropShadow();
-        glow.setRadius(deep ? 22 : 10);
+        glow.setRadius(deep ? 22 : 12);
         glow.setOffsetY(deep ? 6 : 3);
-        glow.setColor(Color.web(borderHex, deep ? 0.45 : 0.15));
+        glow.setColor(Color.web(borderHex, deep ? 0.45 : 0.25));
         avatarContainer.setEffect(glow);
     }
 
@@ -408,6 +413,7 @@ public class TransportProfilePage {
         avatarFallbackLabel.setVisible(false);
         setAvatarDeepStyle(true, GREEN_MID);
         if (photoStatusBadge != null) photoStatusBadge.setText("✓ Cloudinary Live");
+        TransportDashboard.setProfilePhoto(url);
     }
 
     private void loadProfilePhotoFromAssets(String candidatePath) {
@@ -419,10 +425,12 @@ public class TransportProfilePage {
         };
         for (Path path : candidates) {
             if (Files.exists(path)) {
-                Image img = new Image(path.toUri().toString(), 192, 192, false, true);
+                String uri = path.toUri().toString();
+                Image img = new Image(uri, 192, 192, false, true);
                 if (!img.isError()) {
                     avatarImageView.setImage(img);
                     avatarFallbackLabel.setVisible(false);
+                    TransportDashboard.setProfilePhoto(uri);
                     return;
                 }
             }
@@ -477,8 +485,8 @@ public class TransportProfilePage {
     }
 
     private void attachPopCardStyle(Region box, String bg, String borderColor, String glowHex, int radius) {
-        String base = "-fx-background-color: " + bg + ";-fx-background-radius: " + radius + ";-fx-border-color: " + borderColor + ";-fx-border-width: 1.5;-fx-border-radius: " + radius + ";";
-        String hover = "-fx-background-color: " + bg + ";-fx-background-radius: " + radius + ";-fx-border-color: " + glowHex + ";-fx-border-width: 2.0;-fx-border-radius: " + radius + ";";
+        String base = "-fx-background-color: " + bg + ";-fx-background-radius: " + radius + ";-fx-border-color: " + borderColor + ";-fx-border-width: 1.6;-fx-border-radius: " + radius + ";";
+        String hover = "-fx-background-color: " + bg + ";-fx-background-radius: " + radius + ";-fx-border-color: " + glowHex + ";-fx-border-width: 2.2;-fx-border-radius: " + radius + ";";
         box.setStyle(base);
         box.setEffect(softShadow());
 
@@ -487,13 +495,13 @@ public class TransportProfilePage {
         popShadow.setOffsetY(7);
         popShadow.setColor(Color.web(glowHex, 0.25));
 
-        box.setOnMouseEntered(e -> { box.setStyle(hover); box.setEffect(popShadow); box.setTranslateY(-4); box.setScaleX(1.01); box.setScaleY(1.01); });
+        box.setOnMouseEntered(e -> { box.setStyle(hover); box.setEffect(popShadow); box.setTranslateY(-3); box.setScaleX(1.01); box.setScaleY(1.01); });
         box.setOnMouseExited(e -> { box.setStyle(base); box.setEffect(softShadow()); box.setTranslateY(0); box.setScaleX(1.0); box.setScaleY(1.0); });
     }
 
     private void applyPopButton(Button btn, String baseBg, String baseText, String hoverBg, String hoverText, String borderColor) {
-        String base = "-fx-font-family: " + FONT_FAMILY + ";-fx-background-color: " + baseBg + ";-fx-text-fill: " + baseText + ";-fx-font-size: 13.5px;-fx-font-weight: bold;-fx-padding: 11 22;-fx-background-radius: 12;-fx-border-color: " + borderColor + ";-fx-border-width: 1.4;-fx-border-radius: 12;-fx-cursor: hand;";
-        String hover = "-fx-font-family: " + FONT_FAMILY + ";-fx-background-color: " + hoverBg + ";-fx-text-fill: " + hoverText + ";-fx-font-size: 13.5px;-fx-font-weight: bold;-fx-padding: 11 22;-fx-background-radius: 12;-fx-border-color: " + GREEN_DARK + ";-fx-border-width: 1.5;-fx-border-radius: 12;-fx-cursor: hand;";
+        String base = "-fx-font-family: " + FONT_FAMILY + ";-fx-background-color: " + baseBg + ";-fx-text-fill: " + baseText + ";-fx-font-size: 13.5px;-fx-font-weight: bold;-fx-padding: 11 22;-fx-background-radius: 12;-fx-border-color: " + borderColor + ";-fx-border-width: 1.5;-fx-border-radius: 12;-fx-cursor: hand;";
+        String hover = "-fx-font-family: " + FONT_FAMILY + ";-fx-background-color: " + hoverBg + ";-fx-text-fill: " + hoverText + ";-fx-font-size: 13.5px;-fx-font-weight: bold;-fx-padding: 11 22;-fx-background-radius: 12;-fx-border-color: " + GREEN_DARK + ";-fx-border-width: 1.6;-fx-border-radius: 12;-fx-cursor: hand;";
         btn.setStyle(base);
         btn.setEffect(softShadow());
         btn.setOnMouseEntered(e -> { if (!btn.isDisabled()) { btn.setStyle(hover); btn.setTranslateY(-3); btn.setScaleX(1.03); btn.setScaleY(1.03); } });
@@ -502,9 +510,9 @@ public class TransportProfilePage {
 
     private DropShadow softShadow() {
         DropShadow shadow = new DropShadow();
-        shadow.setRadius(10);
-        shadow.setOffsetY(3);
-        shadow.setColor(Color.rgb(16, 56, 40, 0.07));
+        shadow.setRadius(14);
+        shadow.setOffsetY(4);
+        shadow.setColor(Color.rgb(17, 61, 45, 0.10));
         return shadow;
     }
 
@@ -521,6 +529,7 @@ public class TransportProfilePage {
         emailField.setText(displayEmail);
         roleField.setText("TRANSPORT");
         updateSummaryCard(displayName, displayEmail, "TRANSPORT");
+        TransportDashboard.setProfileName(displayName);
     }
 
     private void updateSummaryCard(String name, String email, String role) {
@@ -529,6 +538,7 @@ public class TransportProfilePage {
         profileNameDisplay.setText(safeName);
         profileEmailDisplay.setText((email == null || email.isBlank()) ? "-" : email.trim());
         profileRoleDisplay.setText((role == null || role.isBlank()) ? "TRANSPORT" : role.trim().toUpperCase());
+        TransportDashboard.setProfileName(safeName);
     }
 
     private void loadProfileFromFirestore() {
@@ -632,6 +642,9 @@ public class TransportProfilePage {
             saveButton.setDisable(false);
             if (Boolean.TRUE.equals(task.getValue())) {
                 updateSummaryCard(name, emailField.getText(), roleField.getText());
+                if (savedPhotoUrl != null && !savedPhotoUrl.isBlank()) {
+                    TransportDashboard.setProfilePhoto(savedPhotoUrl);
+                }
                 statusLabel.setText("●  Profile saved successfully.");
                 showAlert("Transport profile updated in Firestore.");
             } else {

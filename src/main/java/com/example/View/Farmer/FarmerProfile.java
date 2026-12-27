@@ -353,11 +353,15 @@ public class FarmerProfile {
         File selected = chooser.showOpenDialog(avatarContainer.getScene().getWindow());
         if (selected == null) return;
 
-        Image localPreview = new Image(selected.toURI().toString(), 240, 240, false, true);
+        String localUri = selected.toURI().toString();
+        Image localPreview = new Image(localUri, 240, 240, false, true);
         if (!localPreview.isError()) {
             avatarImageView.setImage(localPreview);
             avatarFallbackLabel.setVisible(false);
         }
+        // Sync local selection immediately into Farmer sidebar circle
+        Farmer.setProfilePhoto(localUri);
+
         setAvatarDeepStyle(true, "#f59e0b");
         photoStatusBadge.setText("⏳ Uploading...");
 
@@ -386,7 +390,7 @@ public class FarmerProfile {
                         ? res.message()
                         : "Cloudinary upload failed.";
                 setAvatarDeepStyle(false, "#d6e9f7");
-                photoStatusBadge.setText("Upload Failed");
+                photoStatusBadge.setText("Local Photo Active");
                 statusLabel.setText("●  " + msg);
                 showAlert(msg);
                 return;
@@ -396,6 +400,7 @@ public class FarmerProfile {
             savedPhotoPublicId = res.publicId() == null ? "" : res.publicId();
 
             loadAvatarFromUrl(savedPhotoUrl);
+            Farmer.setProfilePhoto(savedPhotoUrl);
             statusLabel.setText("●  Photo uploaded to Cloudinary. Saving to Firestore...");
 
             String docId = (currentDocId != null && !currentDocId.isBlank())
@@ -411,7 +416,7 @@ public class FarmerProfile {
             uploadPhotoButton.setDisable(false);
             saveButton.setDisable(false);
             setAvatarDeepStyle(false, "#d6e9f7");
-            photoStatusBadge.setText("Upload Error");
+            photoStatusBadge.setText("Local Photo Active");
             statusLabel.setText("●  Error uploading photo to Cloudinary.");
             showAlert("Error uploading photo to Cloudinary.");
         });
@@ -454,6 +459,7 @@ public class FarmerProfile {
         if (photoStatusBadge != null) {
             photoStatusBadge.setText("✓ Cloudinary Live");
         }
+        Farmer.setProfilePhoto(url);
     }
 
     private void loadProfilePhotoFromAssets(String candidatePath) {
@@ -466,10 +472,12 @@ public class FarmerProfile {
 
         for (Path path : candidates) {
             if (Files.exists(path)) {
-                Image img = new Image(path.toUri().toString(), 192, 192, false, true);
+                String uri = path.toUri().toString();
+                Image img = new Image(uri, 192, 192, false, true);
                 if (!img.isError()) {
                     avatarImageView.setImage(img);
                     avatarFallbackLabel.setVisible(false);
+                    Farmer.setProfilePhoto(uri);
                     return;
                 }
             }
@@ -658,6 +666,7 @@ public class FarmerProfile {
         emailField.setText(displayEmail);
         roleField.setText("FARMER");
         updateSummaryCard(displayName, displayEmail, "FARMER");
+        Farmer.setProfileName(displayName);
     }
 
     private void updateSummaryCard(String name, String email, String role) {
@@ -666,6 +675,7 @@ public class FarmerProfile {
         profileNameDisplay.setText(safeName);
         profileEmailDisplay.setText((email == null || email.isBlank()) ? "-" : email.trim());
         profileRoleDisplay.setText((role == null || role.isBlank()) ? "FARMER" : role.trim().toUpperCase());
+        Farmer.setProfileName(safeName);
     }
 
     private void loadProfileFromFirestore() {
@@ -798,6 +808,9 @@ public class FarmerProfile {
             saveButton.setDisable(false);
             if (Boolean.TRUE.equals(task.getValue())) {
                 updateSummaryCard(name, emailField.getText(), roleField.getText());
+                if (savedPhotoUrl != null && !savedPhotoUrl.isBlank()) {
+                    Farmer.setProfilePhoto(savedPhotoUrl);
+                }
                 statusLabel.setText("●  Profile saved successfully.");
                 showAlert("Farmer profile updated in Firestore.");
             } else {
