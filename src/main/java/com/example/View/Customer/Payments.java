@@ -231,7 +231,7 @@ public class Payments {
 
         linkTask.setOnSucceeded(ev -> {
             Razorpay.PaymentLinkResult result = linkTask.getValue();
-            final String paymentLinkId = result.id();
+            final String linkId = result != null ? result.id() : "";
             payNowBtn.setDisable(false);
             payNowBtn.setText("Verify Payment");
 
@@ -243,14 +243,14 @@ public class Payments {
             confirm.setTitle("Complete Razorpay Payment");
             confirm.setHeaderText("Payment link opened in browser");
             confirm.setContentText(
-                    "Link: " + result.shortUrl() +
-                    "\nLink ID: " + paymentLinkId +
+                    "Link: " + (result != null ? result.shortUrl() : "") +
+                    "\nLink ID: " + linkId +
                     "\n\nBrowser मध्ये पेमेंट पूर्ण झाल्यावर OK दाबा."
             );
 
             confirm.showAndWait().ifPresent(btn -> {
                 if (btn == ButtonType.OK) {
-                    verifyAndFinalizePayment(payment, paymentLinkId, payNowBtn);
+                    verifyAndFinalizePayment(payment, linkId, payNowBtn);
                 } else {
                     payNowBtn.setText("Pay Now");
                     if (statusLabel != null) {
@@ -350,8 +350,7 @@ public class Payments {
                             .put("paymentLinkId", new JSONObject().put("stringValue", safeLinkId))
                             .put("farmerAmount", new JSONObject().put("doubleValue", payment.farmerAmount))
                             .put("transportAmount", new JSONObject().put("doubleValue", payment.transportAmount))
-                            .put("confirmedAt", new JSONObject().put("stringValue", paidAt))
-                            .put("paidAt", new JSONObject().put("stringValue", paidAt)));
+                            .put("confirmedAt", new JSONObject().put("stringValue", paidAt)));
                 }
 
                 boolean trReqOk = true;
@@ -419,33 +418,36 @@ public class Payments {
         };
 
         task.setOnSucceeded(ev -> {
-            if (Boolean.TRUE.equals(task.getValue())) {
-                payment.status = "Paid";
-                notifyOrderStatusSafe(payment.orderId, "Confirmed");
-                refreshPaymentsUI();
-                if (statusLabel != null) {
-                    statusLabel.setText("Payment Verified & Paid • Transport request (+1) queued.");
-                }
-                Alert alert = new Alert(Alert.AlertType.INFORMATION);
-                alert.setTitle("Payment Successful");
-                alert.setHeaderText("Order Confirmed");
-                alert.setContentText(
-                        "Payment of ₹" + String.format("%.2f", payment.amount) + " verified & completed.\n" +
-                        "Farmer Share (100%): ₹" + String.format("%.2f", payment.farmerAmount) + "\n" +
-                        "Transport Fee (20%): ₹" + String.format("%.2f", payment.transportAmount) + "\n" +
-                        "Transport dispatch request (+1) sent."
-                );
-                alert.showAndWait();
-            } else {
+            if (!Boolean.TRUE.equals(task.getValue())) {
                 payNowBtn.setDisable(false);
-                payNowBtn.setText("Pay Now");
-                if (statusLabel != null) statusLabel.setText("Firestore update incomplete. Retry.");
+                payNowBtn.setText("Verify Payment");
+                if (statusLabel != null) statusLabel.setText("Payment sync incomplete. Please retry.");
+                return;
             }
+
+            payment.status = "Paid";
+            MyOrders.updateOrderStatus(payment.orderId, "Confirmed");
+            refreshPaymentsUI();
+
+            if (statusLabel != null) {
+                statusLabel.setText("Payment Paid • Transport request (+1) queued.");
+            }
+
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            alert.setTitle("Payment Successful");
+            alert.setHeaderText("Order Confirmed");
+            alert.setContentText(
+                    "Payment of ₹" + String.format("%.2f", payment.amount) + " completed.\n" +
+                    "Farmer Share (100%): ₹" + String.format("%.2f", payment.farmerAmount) + "\n" +
+                    "Transport Fee (20%): ₹" + String.format("%.2f", payment.transportAmount) + "\n" +
+                    "Transport dispatch request (+1) sent."
+            );
+            alert.showAndWait();
         });
 
         task.setOnFailed(ev -> {
             payNowBtn.setDisable(false);
-            payNowBtn.setText("Pay Now");
+            payNowBtn.setText("Verify Payment");
             Throwable ex = task.getException();
             String msg = (ex != null && ex.getMessage() != null) ? ex.getMessage() : "Firestore error";
             if (statusLabel != null) statusLabel.setText("Payment sync failed: " + msg);
@@ -454,14 +456,6 @@ public class Payments {
         Thread worker = new Thread(task);
         worker.setDaemon(true);
         worker.start();
-    }
-
-    private void notifyOrderStatusSafe(String orderId, String status) {
-        try {
-            MyOrders.updateOrderStatus(orderId, status);
-        } catch (Throwable ignored) {
-            // Keep payment flow resilient if MyOrders updates lazily
-        }
     }
 
     private void fetchPaymentsFromFirestore() {
@@ -655,3 +649,4 @@ public class Payments {
         }
     }
 }
+ 

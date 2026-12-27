@@ -4,7 +4,9 @@ import com.example.Controller.FirestoreProductService;
 import com.example.View.Farmer.AddProduct;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
@@ -12,6 +14,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -33,6 +36,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -41,6 +45,7 @@ public class BrowseProducts {
     private static final FirestoreProductService SHARED_SERVICE = new FirestoreProductService();
     private static final BigDecimal TRANSPORT_RATE = new BigDecimal("0.20");
 
+    private ScrollPane rootScroll;
     private VBox content;
     private FlowPane productGrid;
     private TextField searchField;
@@ -60,12 +65,17 @@ public class BrowseProducts {
 
     public BrowseProducts() {
         createPage();
-        loadProductsFromFirestore(true, false);
-        startAutoRefresh(25);
+        // जेव्हा फार्मर त्याच सेशनमध्ये नवीन प्रॉडक्ट ॲड करेल तेव्हा लगेच अपडेट होईल
+        AddProduct.getProducts().addListener((ListChangeListener<AddProduct.Product>) change ->
+                Platform.runLater(() -> loadProductsFromFirestore(true, false))
+        );
+        loadProductsFromFirestore(true, true);
+        startAutoRefresh(15);
     }
 
     public Parent getContent() {
-        return content;
+        loadProductsFromFirestore(true, false);
+        return rootScroll != null ? rootScroll : content;
     }
 
     private void startAutoRefresh(int seconds) {
@@ -98,7 +108,21 @@ public class BrowseProducts {
                 if (forceRefresh) {
                     productService.invalidateCache("products");
                 }
-                return productService.fetchAllProducts();
+                List<AddProduct.Product> combined = new ArrayList<>();
+
+                // १. Firestore मधून सर्व प्रॉडक्ट्स आणा
+                List<AddProduct.Product> remote = productService.fetchAllProducts();
+                if (remote != null) {
+                    combined.addAll(remote);
+                }
+
+                // २. जर फार्मरने याच सेशनमध्ये AddProduct मध्ये काही ॲड केले असेल तर तेही मर्ज करा
+                List<AddProduct.Product> localFarmerProducts = new ArrayList<>(AddProduct.getProducts());
+                for (AddProduct.Product lp : localFarmerProducts) {
+                    combined.add(lp);
+                }
+
+                return combined;
             }
         };
 
@@ -109,17 +133,18 @@ public class BrowseProducts {
                 refreshButton.setText("Refresh");
             }
 
-            List<AddProduct.Product> remoteProducts = task.getValue();
+            List<AddProduct.Product> allProducts = task.getValue();
             List<Product> mapped = new ArrayList<>();
 
-            if (remoteProducts != null) {
-                for (AddProduct.Product p : remoteProducts) {
+            if (allProducts != null) {
+                for (AddProduct.Product p : allProducts) {
+                    if (p == null || p.getName() == null || p.getName().isBlank()) continue;
                     String pack = formatPack(p.getPriceUnit(), p.getQuantity(), p.getQuantityUnit());
                     String emoji = emojiForCategory(p.getCategory());
                     String img = resolveDynamicImage(p.getCategory(), p.getName(), p.getImagePath());
                     mapped.add(new Product(
-                            p.getName(),
-                            p.getDescription(),
+                            p.getName().trim(),
+                            p.getDescription() == null ? "" : p.getDescription().trim(),
                             p.getPrice(),
                             pack,
                             emoji,
@@ -132,9 +157,9 @@ public class BrowseProducts {
 
             if (statusLabel != null) {
                 if (products.isEmpty()) {
-                    statusLabel.setText("No live products in Firestore yet.");
+                    statusLabel.setText("No products found (check Firestore console logs / rules).");
                 } else {
-                    statusLabel.setText("Live Firestore catalog: " + products.size() + " products.");
+                    statusLabel.setText("Showing " + products.size() + " products (Live Firestore + Farmer).");
                 }
             }
 
@@ -148,8 +173,26 @@ public class BrowseProducts {
                 refreshButton.setDisable(false);
                 refreshButton.setText("Refresh");
             }
+
+            // ऑफलाईन असतानाही फार्मरने ॲड केलेले लोकल प्रॉडक्ट्स दाखवा
+            List<Product> fallback = new ArrayList<>();
+            for (AddProduct.Product p : AddProduct.getProducts()) {
+                String pack = formatPack(p.getPriceUnit(), p.getQuantity(), p.getQuantityUnit());
+                fallback.add(new Product(
+                        p.getName(),
+                        p.getDescription(),
+                        p.getPrice(),
+                        pack,
+                        emojiForCategory(p.getCategory()),
+                        resolveDynamicImage(p.getCategory(), p.getName(), p.getImagePath())
+                ));
+            }
+            if (!fallback.isEmpty()) {
+                products.setAll(deduplicateProducts(fallback));
+            }
+
             if (statusLabel != null) {
-                statusLabel.setText("Could not reach Firestore — showing last synced list.");
+                statusLabel.setText("Firestore sync failed — showing local farmer products.");
             }
             String keyword = searchField == null ? "" : searchField.getText();
             displayProducts(keyword);
@@ -163,8 +206,11 @@ public class BrowseProducts {
     private List<Product> deduplicateProducts(List<Product> raw) {
         Map<String, Product> unique = new LinkedHashMap<>();
         for (Product p : raw) {
-            String key = (p.name == null ? "" : p.name.trim().toLowerCase());
-            if (key.isEmpty()) continue;
+            String cleanName = p.name == null ? "" : p.name.trim().toLowerCase(Locale.ROOT);
+            if (cleanName.isEmpty()) continue;
+
+            String cleanPack = p.pack == null ? "" : p.pack.trim().toLowerCase(Locale.ROOT);
+            String key = cleanName + "|" + cleanPack + "|" + String.format(Locale.ROOT, "%.2f", p.price);
 
             Product existing = unique.get(key);
             boolean currentHasImage = p.imagePath != null && !p.imagePath.isBlank();
@@ -181,7 +227,7 @@ public class BrowseProducts {
         if (imagePath != null && !imagePath.isBlank()) {
             return imagePath.trim();
         }
-        String hint = ((category == null ? "" : category) + " " + (name == null ? "" : name)).toLowerCase();
+        String hint = ((category == null ? "" : category) + " " + (name == null ? "" : name)).toLowerCase(Locale.ROOT);
         String resourceCandidate = null;
         if (hint.contains("paneer")) resourceCandidate = "/assete/paneer.jpg";
         else if (hint.contains("milk")) resourceCandidate = "/assete/milk.jpg";
@@ -207,7 +253,7 @@ public class BrowseProducts {
 
     private String emojiForCategory(String category) {
         if (category == null) return "🥛";
-        return switch (category.toLowerCase()) {
+        return switch (category.toLowerCase(Locale.ROOT)) {
             case "milk", "buttermilk" -> "🥛";
             case "paneer", "cheese" -> "🧀";
             case "curd" -> "🥣";
@@ -270,16 +316,22 @@ public class BrowseProducts {
                 productGrid
         );
 
+        rootScroll = new ScrollPane(content);
+        rootScroll.setFitToWidth(true);
+        rootScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        rootScroll.setStyle("-fx-background: #f4f7f5; -fx-background-color: #f4f7f5; -fx-border-color: transparent;");
+
         displayProducts("");
     }
 
     private void displayProducts(String keyword) {
-        String filter = keyword == null ? "" : keyword.toLowerCase();
+        String filter = keyword == null ? "" : keyword.toLowerCase(Locale.ROOT);
         productGrid.getChildren().clear();
 
         for (Product product : products) {
-            if (product.name.toLowerCase().contains(filter)
-                    || product.description.toLowerCase().contains(filter)) {
+            String safeName = product.name == null ? "" : product.name.toLowerCase(Locale.ROOT);
+            String safeDesc = product.description == null ? "" : product.description.toLowerCase(Locale.ROOT);
+            if (safeName.contains(filter) || safeDesc.contains(filter)) {
                 productGrid.getChildren().add(createProductCard(product));
             }
         }
@@ -423,7 +475,7 @@ public class BrowseProducts {
 
     private CartItem addToCart(Product product) {
         for (CartItem item : cartItems) {
-            if (item.getName().equals(product.name)) {
+            if (item.getName().equals(product.name) && item.getPack().equals(product.pack)) {
                 item.setQuantity(item.getQuantity() + 1);
                 return item;
             }
@@ -441,7 +493,7 @@ public class BrowseProducts {
 
     public static String cartDocId(CartItem item) {
         String raw = (item.getName() + "_" + item.getPack())
-                .toLowerCase()
+                .toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "_")
                 .replaceAll("^_|_$", "");
         return raw.isEmpty() ? "cart_item" : raw;
