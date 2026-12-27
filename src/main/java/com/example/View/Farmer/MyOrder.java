@@ -13,6 +13,8 @@ import javafx.scene.paint.Color;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -25,6 +27,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,7 +35,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class MyOrder {
 
-    // Kept original page background + Luxury Organic Light Gold & Poppins Font
     private static final String FONT_FAMILY = "'Poppins', 'Segoe UI', 'Arial', sans-serif";
     private static final String BG = "#F3F8F5";
     private static final String LIGHT_GOLD = "#e3cb98";
@@ -42,27 +44,27 @@ public class MyOrder {
     private static final String TEXT = "#163327";
     private static final String TEXT_MUTED = "#4e665a";
 
+    private static final BigDecimal TRANSPORT_RATE = new BigDecimal("0.20");
+
     private static final String PROJECT_ID = "mydairyfarm-f9925";
     private static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";
-    private static final String FIRESTORE_BASE =
-            "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
+    private static final String FIRESTORE_BASE = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
             "/databases/(default)/documents";
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
 
-    private static final ObservableList<Order> orders =
-            FXCollections.observableArrayList();
-
-    private static final Map<String, String> PENDING_STATUS_UPDATES =
-            new ConcurrentHashMap<>();
+    private static final ObservableList<Order> orders = FXCollections.observableArrayList();
+    private static final Map<String, String> PENDING_STATUS_UPDATES = new ConcurrentHashMap<>();
 
     public static void updateOrderStatus(String orderId, String newStatus) {
-        if (orderId == null || orderId.isBlank() || "N/A".equalsIgnoreCase(orderId)) return;
+        if (orderId == null || orderId.isBlank() || "N/A".equalsIgnoreCase(orderId))
+            return;
         PENDING_STATUS_UPDATES.put(orderId, newStatus);
         for (Order order : orders) {
             if (orderId.equalsIgnoreCase(order.id)) {
                 order.status = mapOrderStatus(newStatus);
-                if ("Confirmed".equalsIgnoreCase(newStatus) || "Paid".equalsIgnoreCase(newStatus)) {
+                if ("Confirmed".equalsIgnoreCase(newStatus) || "Paid".equalsIgnoreCase(newStatus)
+                        || "WAITING_TRANSPORT".equalsIgnoreCase(newStatus)) {
                     order.payment = "Paid";
                 }
                 break;
@@ -92,40 +94,40 @@ public class MyOrder {
         main.setFillWidth(true);
         main.setStyle("-fx-background-color: transparent; -fx-font-family: " + FONT_FAMILY + ";");
 
-        // ===== 1. PREMIUM COLORFUL HEADER BOX =====
         Label icon = new Label("🛒");
         icon.setAlignment(Pos.CENTER);
         icon.setPrefSize(60, 60);
         icon.setStyle(
                 "-fx-font-size: 28px;" +
-                "-fx-background-color: linear-gradient(to bottom right, #fff8e6, #f5e3b8);" +
-                "-fx-background-radius: 16;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.5;" +
-                "-fx-border-radius: 16;"
-        );
+                        "-fx-background-color: linear-gradient(to bottom right, #fff8e6, #f5e3b8);" +
+                        "-fx-background-radius: 16;" +
+                        "-fx-border-color: " + LIGHT_GOLD + ";" +
+                        "-fx-border-width: 1.5;" +
+                        "-fx-border-radius: 16;");
 
         Label eyebrow = new Label("✦  MY DAIRY FARM  •  ORDER MANAGEMENT");
         eyebrow.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: #f6e4bc;" +
-                "-fx-text-fill: #7d5514;" +
-                "-fx-font-size: 11.5px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 4 12;" +
-                "-fx-background-radius: 20;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-radius: 20;"
-        );
+                        "-fx-background-color: #f6e4bc;" +
+                        "-fx-text-fill: #7d5514;" +
+                        "-fx-font-size: 11.5px;" +
+                        "-fx-font-weight: bold;" +
+                        "-fx-padding: 4 12;" +
+                        "-fx-background-radius: 20;" +
+                        "-fx-border-color: " + LIGHT_GOLD + ";" +
+                        "-fx-border-radius: 20;");
 
         Label title = new Label("My Orders");
-        title.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
+        title.setStyle("-fx-font-family: " + FONT_FAMILY
+                + "; -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
 
-        Label subtitle = new Label("Live customer orders, payment confirmations, and deliveries from Firestore.");
-        subtitle.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #2e4d3f;");
+        Label subtitle = new Label("Paid & Transport-accepted orders ready for Farmer Accept / Reject.");
+        subtitle.setStyle("-fx-font-family: " + FONT_FAMILY
+                + "; -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #2e4d3f;");
 
         syncStatusLabel = new Label("●  Loading orders from Firestore...");
-        syncStatusLabel.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: #145038;");
+        syncStatusLabel.setStyle("-fx-font-family: " + FONT_FAMILY
+                + "; -fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: #145038;");
 
         VBox titleBox = new VBox(5, eyebrow, title, subtitle, syncStatusLabel);
 
@@ -134,8 +136,7 @@ public class MyOrder {
                 refreshBtn,
                 "linear-gradient(to right, #0e5939, #198759)", "#ffffff",
                 "linear-gradient(to right, #14734b, #21a66f)", "#fdf4dc",
-                "linear-gradient(to right, #0a422a, #126643)", LIGHT_GOLD
-        );
+                "linear-gradient(to right, #0a422a, #126643)", LIGHT_GOLD);
         refreshBtn.setOnAction(e -> syncFromFirestore());
 
         Region headerSpacer = new Region();
@@ -146,30 +147,22 @@ public class MyOrder {
         header.setPadding(new Insets(24, 28, 24, 28));
         header.setStyle(
                 "-fx-background-color: linear-gradient(to right, #c3e6d4, #dcf0e5, #f4e6c6);" +
-                "-fx-background-radius: 20;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.8;" +
-                "-fx-border-radius: 20;"
-        );
+                        "-fx-background-radius: 20;" +
+                        "-fx-border-color: " + LIGHT_GOLD + ";" +
+                        "-fx-border-width: 1.8;" +
+                        "-fx-border-radius: 20;");
         header.setEffect(softGoldShadow());
 
-        // ===== 2. COLORFUL NOTIFICATION BANNER =====
         notificationBanner = new VBox(10);
         notificationBanner.setPadding(new Insets(18, 22, 18, 22));
         notificationBanner.setStyle(
                 "-fx-background-color: linear-gradient(to right, #e2f6ec, #f2fbf6, #fdf5e2);" +
-                "-fx-background-radius: 18;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.6;" +
-                "-fx-border-radius: 18;"
-        );
+                        "-fx-background-radius: 18;" +
+                        "-fx-border-color: " + LIGHT_GOLD + ";" +
+                        "-fx-border-width: 1.6;" +
+                        "-fx-border-radius: 18;");
         notificationBanner.setEffect(softShadow());
 
-        Label notifTitle = new Label("🔔  Order Notifications");
-        notifTitle.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
-        notificationBanner.getChildren().add(notifTitle);
-
-        // ===== 3. COLORFUL SUMMARY CARDS =====
         totalValue = new Label("0");
         newValue = new Label("0");
         processingValue = new Label("0");
@@ -186,10 +179,8 @@ public class MyOrder {
                 summaryCard("🎁", "READY", readyValue,
                         "linear-gradient(to bottom right, #ffffff, #f2e8ff)", "#652ca3", "#e2d1fc"),
                 summaryCard("✓", "DELIVERED", deliveredValue,
-                        "linear-gradient(to bottom right, #ffffff, #def7eb)", "#0a7549", "#c2f0da")
-        );
+                        "linear-gradient(to bottom right, #ffffff, #def7eb)", "#0a7549", "#c2f0da"));
 
-        // ===== 4. SEARCH AND FILTER =====
         searchField = new TextField();
         searchField.setPromptText("🔍  Search Order ID, Customer Name, or Product...");
         searchField.setPrefHeight(46);
@@ -198,9 +189,7 @@ public class MyOrder {
         statusFilter = new ComboBox<>(
                 FXCollections.observableArrayList(
                         "All Orders", "New", "Processing",
-                        "Ready", "Delivered", "Cancelled"
-                )
-        );
+                        "Ready", "Delivered", "Cancelled"));
         statusFilter.setValue("All Orders");
         statusFilter.setPrefHeight(46);
         statusFilter.setPrefWidth(200);
@@ -212,8 +201,7 @@ public class MyOrder {
                 resetButton,
                 "linear-gradient(to right, #f7e1b0, #edd08c)", "#5e3804",
                 "linear-gradient(to right, #f2d38f, #e5be67)", "#3b2202",
-                "linear-gradient(to right, #e5be67, #d6ab4d)", LIGHT_GOLD
-        );
+                "linear-gradient(to right, #e5be67, #d6ab4d)", LIGHT_GOLD);
         resetButton.setOnAction(e -> {
             searchField.clear();
             statusFilter.setValue("All Orders");
@@ -226,26 +214,26 @@ public class MyOrder {
         searchField.textProperty().addListener((obs, oldValue, newValue) -> refreshOrders());
         statusFilter.valueProperty().addListener((obs, oldValue, newValue) -> refreshOrders());
 
-        // ===== 5. CUSTOMER ORDERS PANEL =====
         Label listTitle = new Label("Customer Orders");
-        listTitle.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 23px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
+        listTitle.setStyle("-fx-font-family: " + FONT_FAMILY
+                + "; -fx-font-size: 23px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
 
-        Label listSubtitle = new Label("Review each Firestore order and update its status using the interactive action buttons.");
-        listSubtitle.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
+        Label listSubtitle = new Label(
+                "Accepting an order credits Farmer Earnings (100%) and Transport Wallet Fee (20%).");
+        listSubtitle.setStyle("-fx-font-family: " + FONT_FAMILY
+                + "; -fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
 
         VBox listHeading = new VBox(4, listTitle, listSubtitle);
-
         orderList = new VBox(18);
 
         VBox listPanel = new VBox(20, listHeading, goldDivider(), searchRow, orderList);
         listPanel.setPadding(new Insets(26, 28, 28, 28));
         listPanel.setStyle(
                 "-fx-background-color: linear-gradient(to bottom right, #ffffff, #f5fbf8, #fbf6ea);" +
-                "-fx-background-radius: 22;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.8;" +
-                "-fx-border-radius: 22;"
-        );
+                        "-fx-background-radius: 22;" +
+                        "-fx-border-color: " + LIGHT_GOLD + ";" +
+                        "-fx-border-width: 1.8;" +
+                        "-fx-border-radius: 22;");
         listPanel.setEffect(softGoldShadow());
 
         main.getChildren().addAll(header, notificationBanner, summary, listPanel);
@@ -260,9 +248,8 @@ public class MyOrder {
         scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         scrollPane.setStyle(
                 "-fx-background: " + BG + ";" +
-                "-fx-background-color: " + BG + ";" +
-                "-fx-border-color: transparent;"
-        );
+                        "-fx-background-color: " + BG + ";" +
+                        "-fx-border-color: transparent;");
 
         return scrollPane;
     }
@@ -329,34 +316,34 @@ public class MyOrder {
         notificationBanner.getChildren().clear();
 
         Label notifTitle = new Label("🔔  Farmer Notifications (" + notifications.size() + ")");
-        notifTitle.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
+        notifTitle.setStyle("-fx-font-family: " + FONT_FAMILY
+                + "; -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
         notificationBanner.getChildren().add(notifTitle);
 
         if (notifications.isEmpty()) {
             Label empty = new Label("No notifications in Firestore yet.");
-            empty.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-text-fill: " + TEXT_MUTED + "; -fx-font-size: 13.5px; -fx-font-weight: bold;");
+            empty.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-text-fill: " + TEXT_MUTED
+                    + "; -fx-font-size: 13.5px; -fx-font-weight: bold;");
             notificationBanner.getChildren().add(empty);
             return;
         }
 
         for (int i = 0; i < Math.min(notifications.size(), 6); i++) {
             NotificationItem item = notifications.get(i);
-            boolean confirmed = "ORDER_CONFIRMED".equals(item.type);
-            String prefix = confirmed ? "✅  " : "🛒  ";
-            Label row = new Label(prefix + item.message);
+            boolean confirmed = "ORDER_CONFIRMED".equals(item.type) || "ORDER_READY_FOR_FARMER".equals(item.type);
+            Label row = new Label((confirmed ? "✅  " : "🛒  ") + item.message);
             row.setWrapText(true);
             row.setMaxWidth(Double.MAX_VALUE);
             row.setStyle(
                     "-fx-font-family: " + FONT_FAMILY + ";" +
-                    "-fx-background-color: " + (confirmed ? "#ebfaf2" : "#fff8e8") + ";" +
-                    "-fx-padding: 10 14;" +
-                    "-fx-background-radius: 10;" +
-                    "-fx-border-color: " + (confirmed ? "#a5e0c2" : "#f0d394") + ";" +
-                    "-fx-border-radius: 10;" +
-                    "-fx-text-fill: " + TEXT + ";" +
-                    "-fx-font-size: 13.5px;" +
-                    "-fx-font-weight: bold;"
-            );
+                            "-fx-background-color: " + (confirmed ? "#ebfaf2" : "#fff8e8") + ";" +
+                            "-fx-padding: 10 14;" +
+                            "-fx-background-radius: 10;" +
+                            "-fx-border-color: " + (confirmed ? "#a5e0c2" : "#f0d394") + ";" +
+                            "-fx-border-radius: 10;" +
+                            "-fx-text-fill: " + TEXT + ";" +
+                            "-fx-font-size: 13.5px;" +
+                            "-fx-font-weight: bold;");
             notificationBanner.getChildren().add(row);
         }
     }
@@ -389,27 +376,38 @@ public class MyOrder {
                     : "ORD-" + i;
 
             String id = str(f, "orderId", fallbackId);
+            String payment = str(f, "paymentStatus", "Pending");
+            String transportDecision = str(f, "transportDecision", "PENDING");
+            String rawStatus = str(f, "orderStatus", "New");
+
+            // Farmer only sees Paid orders once Delivery Boy accepts (or already accepted/processing/delivered)
+            boolean isPaid = "Paid".equalsIgnoreCase(payment);
+            boolean transportAccepted = "ACCEPTED".equalsIgnoreCase(transportDecision)
+                    || "WAITING_FARMER_APPROVAL".equalsIgnoreCase(rawStatus)
+                    || "PROCESSING".equalsIgnoreCase(rawStatus)
+                    || "READY".equalsIgnoreCase(rawStatus)
+                    || "DELIVERED".equalsIgnoreCase(rawStatus);
+            if (!isPaid || !transportAccepted) continue;
+
             String customer = str(f, "customerName", "Customer");
             double amount = num(f, "totalAmount");
-            String payment = str(f, "paymentStatus", "Pending");
-            String rawStatus = str(f, "orderStatus", "New");
+            double farmerAmount = num(f, "farmerAmount");
+            double transportAmount = num(f, "transportAmount");
+            if (farmerAmount <= 0.0 && amount > 0.0) {
+                BigDecimal total = BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal farmer = total.divide(BigDecimal.ONE.add(TRANSPORT_RATE), 2, RoundingMode.HALF_UP);
+                farmerAmount = farmer.doubleValue();
+                transportAmount = total.subtract(farmer).setScale(2, RoundingMode.HALF_UP).doubleValue();
+            }
+
             String status = mapOrderStatus(rawStatus);
             String address = str(f, "address", "Address not provided");
             String createdAt = formatDate(str(f, "createdAt", ""));
-
             ParsedItems parsed = parseItemsArray(f, str(f, "summary", ""), str(f, "quantitySummary", ""));
 
             result.add(new Order(
-                    id,
-                    customer,
-                    parsed.products,
-                    parsed.quantity,
-                    amount,
-                    payment,
-                    status,
-                    address,
-                    createdAt
-            ));
+                    id, customer, parsed.products, parsed.quantity,
+                    amount, farmerAmount, transportAmount, payment, status, address, createdAt));
         }
         return result;
     }
@@ -427,17 +425,14 @@ public class MyOrder {
 
         List<String> names = new ArrayList<>();
         List<String> qtys = new ArrayList<>();
-
         for (int i = 0; i < values.length(); i++) {
             JSONObject entry = values.optJSONObject(i);
             JSONObject mapVal = entry == null ? null : entry.optJSONObject("mapValue");
             JSONObject itemFields = mapVal == null ? null : mapVal.optJSONObject("fields");
             if (itemFields == null) continue;
-
             String name = str(itemFields, "name", "Item");
             long qty = (long) num(itemFields, "quantity");
             String pack = str(itemFields, "pack", "");
-
             names.add(name);
             qtys.add(qty + (pack.isBlank() ? "" : " (" + pack + ")"));
         }
@@ -455,9 +450,7 @@ public class MyOrder {
         attachAuthHeader(builder);
 
         HttpResponse<String> resp = HTTP_CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            return result;
-        }
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) return result;
 
         JSONObject root = new JSONObject(resp.body());
         JSONArray docs = root.optJSONArray("documents");
@@ -468,44 +461,73 @@ public class MyOrder {
             if (doc == null) continue;
             JSONObject f = doc.optJSONObject("fields");
             if (f == null) continue;
-
             String role = str(f, "targetRole", "FARMER");
             if (!"FARMER".equalsIgnoreCase(role)) continue;
-
-            String type = str(f, "type", "ORDER");
-            String msg = str(f, "message", "Order update");
-            result.add(new NotificationItem(type, msg));
+            result.add(new NotificationItem(str(f, "type", "ORDER"), str(f, "message", "Order update")));
         }
         return result;
     }
 
-    private void updateOrderStatusInFirestore(String orderId, String newStatus) {
+    private void acceptOrderAndCreditShares(Order order) {
+        order.status = "Processing";
+        PENDING_STATUS_UPDATES.put(order.id, "Processing");
+        refreshOrders();
+
+        Thread t = new Thread(() -> {
+            try {
+                String now = Instant.now().toString();
+                String today = LocalDate.now().toString();
+
+                patchDoc("orders", order.id, new JSONObject()
+                        .put("farmerDecision", new JSONObject().put("stringValue", "ACCEPTED"))
+                        .put("orderStatus", new JSONObject().put("stringValue", "PROCESSING"))
+                        .put("farmerAcceptedAt", new JSONObject().put("stringValue", now))
+                        .put("updatedAt", new JSONObject().put("stringValue", now)));
+
+                patchDoc("earnings", "ERN-" + order.id, new JSONObject()
+                        .put("earningId", new JSONObject().put("stringValue", "ERN-" + order.id))
+                        .put("orderId", new JSONObject().put("stringValue", order.id))
+                        .put("amount", new JSONObject().put("doubleValue", order.farmerAmount))
+                        .put("status", new JSONObject().put("stringValue", "Paid"))
+                        .put("date", new JSONObject().put("stringValue", today))
+                        .put("createdAt", new JSONObject().put("stringValue", now)));
+
+                patchDoc("transport_earnings", "TRN-" + order.id, new JSONObject()
+                        .put("earningId", new JSONObject().put("stringValue", "TRN-" + order.id))
+                        .put("orderId", new JSONObject().put("stringValue", order.id))
+                        .put("amount", new JSONObject().put("doubleValue", order.transportAmount))
+                        .put("rate", new JSONObject().put("doubleValue", 0.20))
+                        .put("status", new JSONObject().put("stringValue", "Wallet Credited"))
+                        .put("date", new JSONObject().put("stringValue", today))
+                        .put("createdAt", new JSONObject().put("stringValue", now)));
+
+                patchDoc("notifications", "NOTIF-CONFIRMED-" + order.id, new JSONObject()
+                        .put("targetRole", new JSONObject().put("stringValue", "FARMER"))
+                        .put("orderId", new JSONObject().put("stringValue", order.id))
+                        .put("type", new JSONObject().put("stringValue", "ORDER_CONFIRMED"))
+                        .put("amount", new JSONObject().put("doubleValue", order.farmerAmount))
+                        .put("message", new JSONObject().put("stringValue",
+                                "Accepted " + order.id + "! Farmer share ₹" + String.format("%.2f", order.farmerAmount)
+                                        + " & Transport 20% ₹" + String.format("%.2f", order.transportAmount) + " credited."))
+                        .put("read", new JSONObject().put("booleanValue", false))
+                        .put("createdAt", new JSONObject().put("stringValue", now)));
+
+                PENDING_STATUS_UPDATES.remove(order.id);
+            } catch (Exception ignored) {
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void updateOrderStatusInFirestore(String orderId, String newStatus, String farmerDecision) {
         Thread t = new Thread(() -> {
             try {
                 JSONObject fields = new JSONObject()
                         .put("orderStatus", new JSONObject().put("stringValue", newStatus.toUpperCase()))
+                        .put("farmerDecision", new JSONObject().put("stringValue", farmerDecision))
                         .put("updatedAt", new JSONObject().put("stringValue", Instant.now().toString()));
-
-                String uid = AuthController.Session.getUid();
-                String email = AuthController.Session.getEmail();
-                if (uid != null && !uid.isBlank()) {
-                    fields.put("updatedByUid", new JSONObject().put("stringValue", uid));
-                }
-                if (email != null && !email.isBlank()) {
-                    fields.put("updatedByEmail", new JSONObject().put("stringValue", email));
-                }
-
-                JSONObject body = new JSONObject().put("fields", fields);
-                String encodedId = URLEncoder.encode(orderId, StandardCharsets.UTF_8);
-
-                HttpRequest.Builder builder = HttpRequest.newBuilder()
-                        .uri(URI.create(FIRESTORE_BASE + "/orders/" + encodedId + "?key=" + API_KEY))
-                        .header("Content-Type", "application/json")
-                        .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString()));
-                attachAuthHeader(builder);
-
-                HttpResponse<String> resp = HTTP_CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                if (patchDoc("orders", orderId, fields)) {
                     PENDING_STATUS_UPDATES.remove(orderId);
                 }
             } catch (Exception ignored) {
@@ -513,6 +535,25 @@ public class MyOrder {
         });
         t.setDaemon(true);
         t.start();
+    }
+
+    private static boolean patchDoc(String collection, String docId, JSONObject fields) throws Exception {
+        if (docId == null || docId.isBlank()) return false;
+        JSONObject body = new JSONObject().put("fields", fields);
+        StringBuilder mask = new StringBuilder();
+        Iterator<String> it = fields.keys();
+        while (it.hasNext()) {
+            mask.append("&updateMask.fieldPaths=").append(URLEncoder.encode(it.next(), StandardCharsets.UTF_8));
+        }
+        String url = FIRESTORE_BASE + "/" + URLEncoder.encode(collection, StandardCharsets.UTF_8)
+                + "/" + URLEncoder.encode(docId, StandardCharsets.UTF_8) + "?key=" + API_KEY + mask;
+        HttpRequest.Builder req = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString()));
+        attachAuthHeader(req);
+        HttpResponse<String> resp = HTTP_CLIENT.send(req.build(), HttpResponse.BodyHandlers.ofString());
+        return resp.statusCode() >= 200 && resp.statusCode() < 300;
     }
 
     private static void attachAuthHeader(HttpRequest.Builder builder) {
@@ -525,7 +566,7 @@ public class MyOrder {
     private static String mapOrderStatus(String raw) {
         if (raw == null) return "New";
         return switch (raw.trim().toUpperCase()) {
-            case "PENDING_PAYMENT", "NEW", "PENDING" -> "New";
+            case "PENDING_PAYMENT", "NEW", "PENDING", "WAITING_FARMER_APPROVAL" -> "New";
             case "CONFIRMED", "PROCESSING", "PAID" -> "Processing";
             case "READY" -> "Ready";
             case "DELIVERED" -> "Delivered";
@@ -539,15 +580,11 @@ public class MyOrder {
             return LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy"));
         }
         try {
-            Instant instant = Instant.parse(iso);
-            return instant.atZone(ZoneId.systemDefault())
-                    .toLocalDate()
+            return Instant.parse(iso).atZone(ZoneId.systemDefault()).toLocalDate()
                     .format(DateTimeFormatter.ofPattern("dd MMM yyyy"));
         } catch (Exception ignored) {
             try {
-                Instant instant = OffsetDateTime.parse(iso).toInstant();
-                return instant.atZone(ZoneId.systemDefault())
-                        .toLocalDate()
+                return OffsetDateTime.parse(iso).toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
                         .format(DateTimeFormatter.ofPattern("dd MMM yyyy"));
             } catch (Exception ignored2) {
                 return iso;
@@ -570,21 +607,14 @@ public class MyOrder {
         return 0.0;
     }
 
-    // ===== PREMIUM COLORFUL SUMMARY CARDS (NORMAL LIGHT GOLD BORDER) =====
     private VBox summaryCard(String icon, String heading, Label value,
-                             String cardGradient, String accentColor, String iconBg) {
+            String cardGradient, String accentColor, String iconBg) {
         Label iconLbl = new Label(icon);
         iconLbl.setAlignment(Pos.CENTER);
         iconLbl.setPrefSize(38, 38);
-        iconLbl.setStyle(
-                "-fx-font-size: 18px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + accentColor + ";" +
-                "-fx-background-color: " + iconBg + ";" +
-                "-fx-background-radius: 11;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-radius: 11;"
-        );
+        iconLbl.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: " + accentColor + ";"
+                + "-fx-background-color: " + iconBg + "; -fx-background-radius: 11;"
+                + "-fx-border-color: " + LIGHT_GOLD + "; -fx-border-radius: 11;");
 
         Label title = new Label(heading);
         title.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
@@ -599,40 +629,13 @@ public class MyOrder {
         card.setMinWidth(135);
         card.setMaxWidth(Double.MAX_VALUE);
         card.setMinHeight(112);
-
-        String base =
-                "-fx-background-color: " + cardGradient + ";" +
-                "-fx-background-radius: 18;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.5;" +
-                "-fx-border-radius: 18;" +
-                "-fx-cursor: hand;";
-        String hover =
-                "-fx-background-color: " + cardGradient + ";" +
-                "-fx-background-radius: 18;" +
-                "-fx-border-color: " + LIGHT_GOLD_GLOW + ";" +
-                "-fx-border-width: 2;" +
-                "-fx-border-radius: 18;" +
-                "-fx-cursor: hand;";
-
-        card.setStyle(base);
+        card.setStyle("-fx-background-color: " + cardGradient + "; -fx-background-radius: 18;"
+                + "-fx-border-color: " + LIGHT_GOLD + "; -fx-border-width: 1.5; -fx-border-radius: 18;");
         card.setEffect(softShadow());
-        card.setOnMouseEntered(e -> {
-            card.setStyle(hover);
-            card.setEffect(hoverGoldShadow());
-            card.setTranslateY(-3);
-        });
-        card.setOnMouseExited(e -> {
-            card.setStyle(base);
-            card.setEffect(softShadow());
-            card.setTranslateY(0);
-        });
-
         HBox.setHgrow(card, Priority.ALWAYS);
         return card;
     }
 
-    // REFRESH ORDERS AND COUNTS
     private void refreshOrders() {
         orderList.getChildren().clear();
 
@@ -642,23 +645,15 @@ public class MyOrder {
         readyValue.setText(String.valueOf(count("Ready")));
         deliveredValue.setText(String.valueOf(count("Delivered")));
 
-        String query = searchField.getText() == null
-                ? "" : searchField.getText().trim().toLowerCase();
-
+        String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase();
         String selectedStatus = statusFilter.getValue();
         int shown = 0;
 
         for (Order order : orders) {
-            boolean matchesSearch =
-                    order.id.toLowerCase().contains(query)
+            boolean matchesSearch = order.id.toLowerCase().contains(query)
                     || order.customer.toLowerCase().contains(query)
                     || order.products.toLowerCase().contains(query);
-
-            boolean matchesStatus =
-                    selectedStatus == null
-                    || selectedStatus.equals("All Orders")
-                    || order.status.equals(selectedStatus);
-
+            boolean matchesStatus = selectedStatus == null || selectedStatus.equals("All Orders") || order.status.equals(selectedStatus);
             if (matchesSearch && matchesStatus) {
                 orderList.getChildren().add(createOrderCard(order));
                 shown++;
@@ -666,7 +661,7 @@ public class MyOrder {
         }
 
         if (shown == 0) {
-            Label empty = new Label("No Firestore orders found yet.");
+            Label empty = new Label("No Transport-accepted paid orders waiting for Farmer approval yet.");
             empty.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
             empty.setPadding(new Insets(25));
             orderList.getChildren().add(empty);
@@ -677,48 +672,28 @@ public class MyOrder {
         return orders.stream().filter(order -> order.status.equals(status)).count();
     }
 
-    // ===== STATUS-COLORED PREMIUM ORDER CARD =====
     private VBox createOrderCard(Order order) {
         String cardBg;
         String leftAccent;
         switch (order.status) {
-            case "New" -> {
-                cardBg = "linear-gradient(to bottom right, #fffaf0, #fff3d6)";
-                leftAccent = "#d98218";
-            }
-            case "Processing" -> {
-                cardBg = "linear-gradient(to bottom right, #f5f9ff, #e6f1ff)";
-                leftAccent = "#1b64b0";
-            }
-            case "Ready" -> {
-                cardBg = "linear-gradient(to bottom right, #faf6ff, #efe5ff)";
-                leftAccent = "#6d2eb0";
-            }
-            case "Delivered" -> {
-                cardBg = "linear-gradient(to bottom right, #f3fcf7, #e2f7ec)";
-                leftAccent = "#0c7a4c";
-            }
-            case "Cancelled" -> {
-                cardBg = "linear-gradient(to bottom right, #fff6f6, #fde8e8)";
-                leftAccent = "#c22b23";
-            }
-            default -> {
-                cardBg = "#ffffff";
-                leftAccent = GREEN;
-            }
+            case "New" -> { cardBg = "linear-gradient(to bottom right, #fffaf0, #fff3d6)"; leftAccent = "#d98218"; }
+            case "Processing" -> { cardBg = "linear-gradient(to bottom right, #f5f9ff, #e6f1ff)"; leftAccent = "#1b64b0"; }
+            case "Ready" -> { cardBg = "linear-gradient(to bottom right, #faf6ff, #efe5ff)"; leftAccent = "#6d2eb0"; }
+            case "Delivered" -> { cardBg = "linear-gradient(to bottom right, #f3fcf7, #e2f7ec)"; leftAccent = "#0c7a4c"; }
+            case "Cancelled" -> { cardBg = "linear-gradient(to bottom right, #fff6f6, #fde8e8)"; leftAccent = "#c22b23"; }
+            default -> { cardBg = "#ffffff"; leftAccent = GREEN; }
         }
 
         Label orderId = new Label("ORDER ID  #" + order.id);
         orderId.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 17.5px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
 
-        Label date = new Label("📅  Order Date: " + order.date);
+        Label date = new Label("📅  Order Date: " + order.date + "   •   Farmer Share: ₹" + String.format("%.2f", order.farmerAmount)
+                + "   •   Transport 20%: ₹" + String.format("%.2f", order.transportAmount));
         date.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
 
-        Label status = badge(order.status);
         Region topSpacer = new Region();
         HBox.setHgrow(topSpacer, Priority.ALWAYS);
-
-        HBox top = new HBox(12, orderId, topSpacer, status);
+        HBox top = new HBox(12, orderId, topSpacer, badge(order.status));
         top.setAlignment(Pos.CENTER_LEFT);
 
         VBox customerBox = new VBox(6, smallHeading("CUSTOMER"), largeText(order.customer));
@@ -735,82 +710,48 @@ public class MyOrder {
         GridPane information = new GridPane();
         information.setHgap(24);
         information.setVgap(14);
-
         information.add(customerBox, 0, 0);
         information.add(productBox, 1, 0);
         information.add(qtyBox, 2, 0);
         information.add(amountBox, 3, 0);
         information.add(paymentBox, 4, 0);
+        information.getColumnConstraints().addAll(growColumn(), growColumn(), growColumn(), growColumn(), growColumn());
 
-        information.getColumnConstraints().addAll(
-                growColumn(), growColumn(), growColumn(), growColumn(), growColumn()
-        );
-
-        // ===== INTERACTIVE ACTION BUTTONS WITH TAP EFFECTS =====
         Button viewDetails = new Button("👁  View Order Details");
         Button accept = new Button("✓  Accept Order");
         Button reject = new Button("✕  Reject Order");
         Button ready = new Button("📦  Mark Ready");
         Button delivered = new Button("✓  Mark Delivered");
 
-        applyInteractiveButton(
-                viewDetails,
-                "linear-gradient(to right, #e3f0ff, #cde3fc)", "#10457d",
-                "linear-gradient(to right, #cde3fc, #b0d2fa)", "#092e57",
-                "linear-gradient(to right, #1b64b0, #134a85)", LIGHT_GOLD
-        );
-        applyInteractiveButton(
-                accept,
-                "linear-gradient(to right, #0e6b44, #179460)", "#ffffff",
-                "linear-gradient(to right, #138555, #1eb376)", "#fdf4dc",
-                "linear-gradient(to right, #094a2f, #0f6b45)", LIGHT_GOLD
-        );
-        applyInteractiveButton(
-                reject,
-                "linear-gradient(to right, #fde4e2, #fac9c5)", "#a61f17",
-                "linear-gradient(to right, #fac9c5, #f5a6a0)", "#7a120c",
-                "linear-gradient(to right, #c22b23, #961b14)", LIGHT_GOLD
-        );
-        applyInteractiveButton(
-                ready,
-                "linear-gradient(to right, #692ea8, #8c47d6)", "#ffffff",
-                "linear-gradient(to right, #7d3cc4, #a05ee6)", "#fdf4dc",
-                "linear-gradient(to right, #4f1e82, #692ea8)", LIGHT_GOLD
-        );
-        applyInteractiveButton(
-                delivered,
-                "linear-gradient(to right, #c47d12, #e09a2b)", "#ffffff",
-                "linear-gradient(to right, #d98e1a, #f0ad3e)", "#ffffff",
-                "linear-gradient(to right, #965d08, #b8730d)", LIGHT_GOLD
-        );
+        applyInteractiveButton(viewDetails, "linear-gradient(to right, #e3f0ff, #cde3fc)", "#10457d",
+                "linear-gradient(to right, #cde3fc, #b0d2fa)", "#092e57", "linear-gradient(to right, #1b64b0, #134a85)", LIGHT_GOLD);
+        applyInteractiveButton(accept, "linear-gradient(to right, #0e6b44, #179460)", "#ffffff",
+                "linear-gradient(to right, #138555, #1eb376)", "#fdf4dc", "linear-gradient(to right, #094a2f, #0f6b45)", LIGHT_GOLD);
+        applyInteractiveButton(reject, "linear-gradient(to right, #fde4e2, #fac9c5)", "#a61f17",
+                "linear-gradient(to right, #fac9c5, #f5a6a0)", "#7a120c", "linear-gradient(to right, #c22b23, #961b14)", LIGHT_GOLD);
+        applyInteractiveButton(ready, "linear-gradient(to right, #692ea8, #8c47d6)", "#ffffff",
+                "linear-gradient(to right, #7d3cc4, #a05ee6)", "#fdf4dc", "linear-gradient(to right, #4f1e82, #692ea8)", LIGHT_GOLD);
+        applyInteractiveButton(delivered, "linear-gradient(to right, #c47d12, #e09a2b)", "#ffffff",
+                "linear-gradient(to right, #d98e1a, #f0ad3e)", "#ffffff", "linear-gradient(to right, #965d08, #b8730d)", LIGHT_GOLD);
 
         viewDetails.setOnAction(e -> showDetails(order));
-
         accept.setDisable(!order.status.equals("New"));
         reject.setDisable(order.status.equals("Delivered") || order.status.equals("Cancelled"));
         ready.setDisable(!order.status.equals("Processing"));
         delivered.setDisable(!order.status.equals("Ready"));
 
-        accept.setOnAction(e -> {
-            order.status = "Processing";
-            PENDING_STATUS_UPDATES.put(order.id, "Processing");
-            updateOrderStatusInFirestore(order.id, "Processing");
-            refreshOrders();
-        });
-
+        accept.setOnAction(e -> acceptOrderAndCreditShares(order));
         reject.setOnAction(e -> rejectOrder(order));
-
         ready.setOnAction(e -> {
             order.status = "Ready";
             PENDING_STATUS_UPDATES.put(order.id, "Ready");
-            updateOrderStatusInFirestore(order.id, "Ready");
+            updateOrderStatusInFirestore(order.id, "Ready", "ACCEPTED");
             refreshOrders();
         });
-
         delivered.setOnAction(e -> {
             order.status = "Delivered";
             PENDING_STATUS_UPDATES.put(order.id, "Delivered");
-            updateOrderStatusInFirestore(order.id, "Delivered");
+            updateOrderStatusInFirestore(order.id, "Delivered", "ACCEPTED");
             refreshOrders();
         });
 
@@ -821,113 +762,34 @@ public class MyOrder {
         VBox card = new VBox(15, top, date, goldDivider(), information, actions);
         card.setPadding(new Insets(22, 26, 22, 26));
         card.setMaxWidth(Double.MAX_VALUE);
-
-        String baseCard =
-                "-fx-background-color: " + cardBg + ";" +
-                "-fx-background-radius: 18;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.5;" +
-                "-fx-border-radius: 18;";
-        String hoverCard =
-                "-fx-background-color: " + cardBg + ";" +
-                "-fx-background-radius: 18;" +
-                "-fx-border-color: " + LIGHT_GOLD_GLOW + ";" +
-                "-fx-border-width: 2;" +
-                "-fx-border-radius: 18;";
-
-        card.setStyle(baseCard);
+        card.setStyle("-fx-background-color: " + cardBg + "; -fx-background-radius: 18;"
+                + "-fx-border-color: " + LIGHT_GOLD + "; -fx-border-width: 1.5; -fx-border-radius: 18;");
         card.setEffect(softShadow());
-        card.setOnMouseEntered(e -> {
-            card.setStyle(hoverCard);
-            card.setEffect(hoverGoldShadow());
-        });
-        card.setOnMouseExited(e -> {
-            card.setStyle(baseCard);
-            card.setEffect(softShadow());
-        });
-
         return card;
     }
 
-    // ===== INTERACTIVE BUTTON WITH HOVER + TAP/PRESS EFFECT =====
     private void applyInteractiveButton(Button btn,
-                                        String baseBg, String baseText,
-                                        String hoverBg, String hoverText,
-                                        String pressBg, String borderColor) {
-        String baseStyle =
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: " + baseBg + ";" +
-                "-fx-text-fill: " + baseText + ";" +
-                "-fx-font-size: 13px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 11 16;" +
-                "-fx-background-radius: 11;" +
-                "-fx-border-color: " + borderColor + ";" +
-                "-fx-border-width: 1.3;" +
-                "-fx-border-radius: 11;" +
-                "-fx-cursor: hand;";
-
-        String hoverStyle =
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: " + hoverBg + ";" +
-                "-fx-text-fill: " + hoverText + ";" +
-                "-fx-font-size: 13px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 11 16;" +
-                "-fx-background-radius: 11;" +
-                "-fx-border-color: " + LIGHT_GOLD_GLOW + ";" +
-                "-fx-border-width: 1.7;" +
-                "-fx-border-radius: 11;" +
-                "-fx-cursor: hand;";
-
-        String pressStyle =
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: " + pressBg + ";" +
-                "-fx-text-fill: #ffffff;" +
-                "-fx-font-size: 13px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 11 16;" +
-                "-fx-background-radius: 11;" +
-                "-fx-border-color: #fff3d6;" +
-                "-fx-border-width: 2;" +
-                "-fx-border-radius: 11;" +
-                "-fx-cursor: hand;";
+            String baseBg, String baseText,
+            String hoverBg, String hoverText,
+            String pressBg, String borderColor) {
+        String baseStyle = "-fx-font-family: " + FONT_FAMILY + "; -fx-background-color: " + baseBg + ";"
+                + "-fx-text-fill: " + baseText + "; -fx-font-size: 13px; -fx-font-weight: bold;"
+                + "-fx-padding: 11 16; -fx-background-radius: 11; -fx-border-color: " + borderColor + ";"
+                + "-fx-border-width: 1.3; -fx-border-radius: 11; -fx-cursor: hand;";
+        String hoverStyle = "-fx-font-family: " + FONT_FAMILY + "; -fx-background-color: " + hoverBg + ";"
+                + "-fx-text-fill: " + hoverText + "; -fx-font-size: 13px; -fx-font-weight: bold;"
+                + "-fx-padding: 11 16; -fx-background-radius: 11; -fx-border-color: " + LIGHT_GOLD_GLOW + ";"
+                + "-fx-border-width: 1.7; -fx-border-radius: 11; -fx-cursor: hand;";
+        String pressStyle = "-fx-font-family: " + FONT_FAMILY + "; -fx-background-color: " + pressBg + ";"
+                + "-fx-text-fill: #ffffff; -fx-font-size: 13px; -fx-font-weight: bold;"
+                + "-fx-padding: 11 16; -fx-background-radius: 11; -fx-border-color: #fff3d6;"
+                + "-fx-border-width: 2; -fx-border-radius: 11; -fx-cursor: hand;";
 
         btn.setStyle(baseStyle);
-
-        btn.setOnMouseEntered(e -> {
-            if (!btn.isDisabled()) {
-                btn.setStyle(hoverStyle);
-                btn.setTranslateY(-2);
-                btn.setEffect(hoverGoldShadow());
-            }
-        });
-        btn.setOnMouseExited(e -> {
-            btn.setStyle(baseStyle);
-            btn.setTranslateY(0);
-            btn.setScaleX(1.0);
-            btn.setScaleY(1.0);
-            btn.setEffect(null);
-        });
-        btn.setOnMousePressed(e -> {
-            if (!btn.isDisabled()) {
-                btn.setStyle(pressStyle);
-                btn.setTranslateY(1);
-                btn.setScaleX(0.96);
-                btn.setScaleY(0.96);
-            }
-        });
-        btn.setOnMouseReleased(e -> {
-            btn.setScaleX(1.0);
-            btn.setScaleY(1.0);
-            if (!btn.isDisabled() && btn.isHover()) {
-                btn.setStyle(hoverStyle);
-                btn.setTranslateY(-2);
-            } else {
-                btn.setStyle(baseStyle);
-                btn.setTranslateY(0);
-            }
-        });
+        btn.setOnMouseEntered(e -> { if (!btn.isDisabled()) { btn.setStyle(hoverStyle); btn.setTranslateY(-2); btn.setEffect(hoverGoldShadow()); } });
+        btn.setOnMouseExited(e -> { btn.setStyle(baseStyle); btn.setTranslateY(0); btn.setScaleX(1.0); btn.setScaleY(1.0); btn.setEffect(null); });
+        btn.setOnMousePressed(e -> { if (!btn.isDisabled()) { btn.setStyle(pressStyle); btn.setTranslateY(1); btn.setScaleX(0.96); btn.setScaleY(0.96); } });
+        btn.setOnMouseReleased(e -> { btn.setScaleX(1.0); btn.setScaleY(1.0); if (!btn.isDisabled() && btn.isHover()) { btn.setStyle(hoverStyle); btn.setTranslateY(-2); } else { btn.setStyle(baseStyle); btn.setTranslateY(0); } });
     }
 
     private void showDetails(Order order) {
@@ -942,25 +804,23 @@ public class MyOrder {
                 detailLine("Products", order.products),
                 detailLine("Quantity", order.quantity),
                 detailLine("Total Amount", "₹ " + String.format("%.2f", order.amount)),
+                detailLine("Farmer Share (100%)", "₹ " + String.format("%.2f", order.farmerAmount)),
+                detailLine("Transport 20% Fee", "₹ " + String.format("%.2f", order.transportAmount)),
                 detailLine("Payment Status", order.payment),
                 detailLine("Order Status", order.status),
-                detailLine("Delivery Address", order.address)
-        );
+                detailLine("Delivery Address", order.address));
 
         content.setPadding(new Insets(16));
         content.setPrefWidth(430);
-        content.setStyle("-fx-font-family: " + FONT_FAMILY + ";");
-
         dialog.getDialogPane().setContent(content);
         dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
         dialog.showAndWait();
     }
 
     private VBox detailLine(String title, String value) {
-        Label heading = smallHeading(title);
         Label content = largeText(value);
         content.setWrapText(true);
-        return new VBox(4, heading, content);
+        return new VBox(4, smallHeading(title), content);
     }
 
     private void rejectOrder(Order order) {
@@ -973,7 +833,7 @@ public class MyOrder {
         if (result.isPresent() && result.get() == ButtonType.OK) {
             order.status = "Cancelled";
             PENDING_STATUS_UPDATES.put(order.id, "Cancelled");
-            updateOrderStatusInFirestore(order.id, "Cancelled");
+            updateOrderStatusInFirestore(order.id, "Cancelled", "REJECTED");
             refreshOrders();
         }
     }
@@ -991,28 +851,18 @@ public class MyOrder {
     }
 
     private Label badge(String text) {
-        String bg;
-        String fg;
-
-        switch (text) {
-            case "New", "Pending" -> { bg = "#d98218"; fg = "#ffffff"; }
-            case "Processing" -> { bg = "#1b64b0"; fg = "#ffffff"; }
-            case "Ready" -> { bg = "#6d2eb0"; fg = "#ffffff"; }
-            case "Delivered", "Paid", "Confirmed" -> { bg = "#0c7a4c"; fg = "#ffffff"; }
-            case "Cancelled" -> { bg = "#c22b23"; fg = "#ffffff"; }
-            default -> { bg = "#5a6e63"; fg = "#ffffff"; }
-        }
-
+        String bg = switch (text) {
+            case "New", "Pending" -> "#d98218";
+            case "Processing" -> "#1b64b0";
+            case "Ready" -> "#6d2eb0";
+            case "Delivered", "Paid", "Confirmed" -> "#0c7a4c";
+            case "Cancelled" -> "#c22b23";
+            default -> "#5a6e63";
+        };
         Label label = new Label(text);
         label.setPadding(new Insets(6, 14, 6, 14));
-        label.setStyle(
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 12px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + fg + ";" +
-                "-fx-background-color: " + bg + ";" +
-                "-fx-background-radius: 20;"
-        );
+        label.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12px; -fx-font-weight: bold;"
+                + "-fx-text-fill: #ffffff; -fx-background-color: " + bg + "; -fx-background-radius: 20;");
         return label;
     }
 
@@ -1024,14 +874,9 @@ public class MyOrder {
     }
 
     private String inputStyle() {
-        return "-fx-font-family: " + FONT_FAMILY + ";" +
-               "-fx-background-color: #fffdf9;" +
-               "-fx-border-color: " + LIGHT_GOLD + ";" +
-               "-fx-border-width: 1.4;" +
-               "-fx-border-radius: 11;" +
-               "-fx-background-radius: 11;" +
-               "-fx-padding: 4 12;" +
-               "-fx-font-size: 14px;";
+        return "-fx-font-family: " + FONT_FAMILY + "; -fx-background-color: #fffdf9;"
+                + "-fx-border-color: " + LIGHT_GOLD + "; -fx-border-width: 1.4;"
+                + "-fx-border-radius: 11; -fx-background-radius: 11; -fx-padding: 4 12; -fx-font-size: 14px;";
     }
 
     private Region goldDivider() {
@@ -1043,25 +888,19 @@ public class MyOrder {
 
     private DropShadow softShadow() {
         DropShadow shadow = new DropShadow();
-        shadow.setRadius(14);
-        shadow.setOffsetY(4);
-        shadow.setColor(Color.rgb(16, 56, 40, 0.11));
+        shadow.setRadius(14); shadow.setOffsetY(4); shadow.setColor(Color.rgb(16, 56, 40, 0.11));
         return shadow;
     }
 
     private DropShadow softGoldShadow() {
         DropShadow shadow = new DropShadow();
-        shadow.setRadius(16);
-        shadow.setOffsetY(5);
-        shadow.setColor(Color.rgb(214, 188, 133, 0.28));
+        shadow.setRadius(16); shadow.setOffsetY(5); shadow.setColor(Color.rgb(214, 188, 133, 0.28));
         return shadow;
     }
 
     private DropShadow hoverGoldShadow() {
         DropShadow shadow = new DropShadow();
-        shadow.setRadius(20);
-        shadow.setOffsetY(6);
-        shadow.setColor(Color.rgb(214, 188, 133, 0.45));
+        shadow.setRadius(20); shadow.setOffsetY(6); shadow.setColor(Color.rgb(214, 188, 133, 0.45));
         return shadow;
     }
 
@@ -1070,28 +909,15 @@ public class MyOrder {
     private record NotificationItem(String type, String message) { }
 
     private static class Order {
-        String id;
-        String customer;
-        String products;
-        String quantity;
-        double amount;
-        String payment;
-        String status;
-        String address;
-        String date;
+        String id, customer, products, quantity, payment, status, address, date;
+        double amount, farmerAmount, transportAmount;
 
-        Order(String id, String customer, String products,
-              String quantity, double amount, String payment,
-              String status, String address, String date) {
-            this.id = id;
-            this.customer = customer;
-            this.products = products;
-            this.quantity = quantity;
-            this.amount = amount;
-            this.payment = payment;
-            this.status = status;
-            this.address = address;
-            this.date = date;
+        Order(String id, String customer, String products, String quantity,
+                double amount, double farmerAmount, double transportAmount,
+                String payment, String status, String address, String date) {
+            this.id = id; this.customer = customer; this.products = products; this.quantity = quantity;
+            this.amount = amount; this.farmerAmount = farmerAmount; this.transportAmount = transportAmount;
+            this.payment = payment; this.status = status; this.address = address; this.date = date;
         }
     }
 }

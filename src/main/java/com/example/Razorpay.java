@@ -21,7 +21,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
+import java.util.UUID;
 
 public class Razorpay {
 
@@ -37,12 +39,23 @@ public class Razorpay {
 
     private static String resolveKeyId() {
         String env = System.getenv("RAZORPAY_KEY_ID");
-        return (env == null || env.isBlank()) ? DEFAULT_KEY_ID : env.trim();
+        if (env != null && !env.isBlank()) return env.trim();
+        String prop = System.getProperty("razorpay.key.id");
+        return (prop == null || prop.isBlank()) ? DEFAULT_KEY_ID : prop.trim();
     }
 
     private static String resolveKeySecret() {
         String env = System.getenv("RAZORPAY_KEY_SECRET");
-        return (env == null || env.isBlank()) ? DEFAULT_KEY_SECRET : env.trim();
+        if (env != null && !env.isBlank()) return env.trim();
+        String prop = System.getProperty("razorpay.key.secret");
+        return (prop == null || prop.isBlank()) ? DEFAULT_KEY_SECRET : prop.trim();
+    }
+
+    private static String resolveCustomerContact() {
+        String env = System.getenv("RAZORPAY_CUSTOMER_CONTACT");
+        if (env != null && !env.isBlank()) return env.trim();
+        String prop = System.getProperty("razorpay.customer.contact");
+        return (prop == null || prop.isBlank()) ? "" : prop.trim();
     }
 
     private static String basicAuthHeader() {
@@ -192,6 +205,9 @@ public class Razorpay {
         }
 
         long amountInPaise = Math.round(amount * 100);
+        if (amountInPaise < 100) {
+            throw new IllegalArgumentException("Amount must be at least ₹1.00.");
+        }
 
         String finalDescription = (description == null || description.isBlank())
                 ? (orderId == null || orderId.isBlank()
@@ -205,31 +221,35 @@ public class Razorpay {
         requestBody.put("description", finalDescription);
         requestBody.put("accept_partial", false);
         requestBody.put("reminder_enable", true);
+        requestBody.put("expire_by", Instant.now().plusSeconds(3600).getEpochSecond());
 
-        if (orderId != null && !orderId.isBlank() && !"N/A".equalsIgnoreCase(orderId)) {
-            requestBody.put("reference_id", orderId.trim());
-        }
+        String uniqueReferenceId = buildUniqueReferenceId(orderId);
+        requestBody.put("reference_id", uniqueReferenceId);
 
         JSONObject notes = new JSONObject();
-        if (orderId != null && !orderId.isBlank()) {
+        if (orderId != null && !orderId.isBlank() && !"N/A".equalsIgnoreCase(orderId)) {
             notes.put("order_id", orderId.trim());
         }
+        notes.put("payment_link_ref", uniqueReferenceId);
+
         String uid = AuthController.Session.getUid();
         if (uid != null && !uid.isBlank()) {
             notes.put("customer_uid", uid.trim());
         }
-        if (!notes.isEmpty()) {
-            requestBody.put("notes", notes);
-        }
+        requestBody.put("notes", notes);
 
         String sessionName = AuthController.Session.getName();
         String sessionEmail = AuthController.Session.getEmail();
+        String contact = resolveCustomerContact();
         JSONObject customer = new JSONObject();
         if (sessionName != null && !sessionName.isBlank()) {
             customer.put("name", sessionName.trim());
         }
         if (sessionEmail != null && sessionEmail.contains("@")) {
             customer.put("email", sessionEmail.trim());
+        }
+        if (!contact.isBlank()) {
+            customer.put("contact", contact);
         }
         if (!customer.isEmpty()) {
             requestBody.put("customer", customer);
@@ -261,6 +281,22 @@ public class Razorpay {
         String id = responseJson.optString("id", "plink_" + System.currentTimeMillis());
         String status = responseJson.optString("status", "created");
         return new PaymentLinkResult(id, shortUrl, status);
+    }
+
+    private static String buildUniqueReferenceId(String orderId) {
+        String shortUuid = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        String timePart = Long.toString(System.currentTimeMillis(), 36);
+        String base = (orderId != null && !orderId.isBlank() && !"N/A".equalsIgnoreCase(orderId))
+                ? orderId.trim().replaceAll("[^A-Za-z0-9_-]", "")
+                : "MDF";
+        if (base.isBlank()) base = "MDF";
+
+        String suffix = "-" + timePart + "-" + shortUuid;
+        int maxBaseLen = Math.max(4, 40 - suffix.length());
+        if (base.length() > maxBaseLen) {
+            base = base.substring(0, maxBaseLen);
+        }
+        return base + suffix;
     }
 
     public static String fetchPaymentLinkStatus(String paymentLinkId) throws Exception {

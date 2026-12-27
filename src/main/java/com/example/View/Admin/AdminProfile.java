@@ -26,9 +26,8 @@ import java.time.Instant;
 
 public class AdminProfile {
 
-    // Regular Clean Light Theme + Poppins Font (No golden accents)
     private static final String FONT_FAMILY = "'Poppins', 'Segoe UI', 'Arial', sans-serif";
-    private static final String PAGE_BG = "#f7faf8";
+    private static final String PAGE_BG = "linear-gradient(to bottom right, #dcebe2, #e7f0ea, #eee6d5)";
     private static final String GREEN_DARK = "#103828";
     private static final String GREEN_MID = "#197a57";
     private static final String BLUE_ACCENT = "#1d6fa5";
@@ -68,34 +67,24 @@ public class AdminProfile {
         page.setPadding(new Insets(28, 32, 36, 32));
         page.setStyle("-fx-background-color: " + PAGE_BG + "; -fx-font-family: " + FONT_FAMILY + ";");
 
-        // ===== 1. PROPER COLORFUL ADMIN PROFILE HEADER BOX =====
         Label eyebrow = new Label("MY DAIRY FARM  •  ADMIN PORTAL");
         eyebrow.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: #ffffff;" +
-                "-fx-text-fill: " + GREEN_DARK + ";" +
-                "-fx-font-size: 11px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 4 13;" +
-                "-fx-background-radius: 20;" +
-                "-fx-border-color: #a9dec6;" +
-                "-fx-border-radius: 20;"
+                "-fx-background-color: #ffffff;-fx-text-fill: " + GREEN_DARK + ";" +
+                "-fx-font-size: 11px;-fx-font-weight: bold;-fx-padding: 4 13;" +
+                "-fx-background-radius: 20;-fx-border-color: #a9dec6;-fx-border-radius: 20;"
         );
 
         Label heading = new Label("Admin Profile");
         heading.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 32px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + GREEN_DARK + ";"
+                "-fx-font-size: 32px;-fx-font-weight: bold;-fx-text-fill: " + GREEN_DARK + ";"
         );
 
         statusLabel = new Label("●  Ready");
         statusLabel.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 12.5px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + GREEN_MID + ";"
+                "-fx-font-size: 12.5px;-fx-font-weight: bold;-fx-text-fill: " + GREEN_MID + ";"
         );
 
         VBox titleBox = new VBox(6, eyebrow, heading, statusLabel);
@@ -118,16 +107,12 @@ public class AdminProfile {
         attachPopCardStyle(
                 headerBox,
                 "linear-gradient(to right, #cdeee0 0%, #dff2fc 52%, #eee6fa 100%)",
-                "#a8d5c2",
-                "#197a57",
-                18
+                "#a8d5c2", "#197a57", 18
         );
 
-        // ===== 2. MAIN CONTENT (COLORFUL IDENTITY CARD + PERSONAL INFORMATION CARD) =====
         HBox contentRow = new HBox(22);
         contentRow.setAlignment(Pos.TOP_LEFT);
 
-        // Left: Home / Identity Card
         VBox identityCard = new VBox(14);
         identityCard.setAlignment(Pos.CENTER);
         identityCard.setPadding(new Insets(30, 26, 30, 26));
@@ -136,9 +121,7 @@ public class AdminProfile {
         attachPopCardStyle(
                 identityCard,
                 "linear-gradient(to bottom, #dff4ea, #eef7fc, #f4eefc)",
-                "#b7d8cb",
-                BLUE_ACCENT,
-                20
+                "#b7d8cb", BLUE_ACCENT, 20
         );
 
         double avatarSize = 96.0;
@@ -146,9 +129,7 @@ public class AdminProfile {
         avatarFallbackLabel.setAlignment(Pos.CENTER);
         avatarFallbackLabel.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 38px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #ffffff;"
+                "-fx-font-size: 38px;-fx-font-weight: bold;-fx-text-fill: #ffffff;"
         );
 
         avatarImageView = new ImageView();
@@ -177,32 +158,23 @@ public class AdminProfile {
         photoStatusBadge = new Label("Local / Default Photo");
         photoStatusBadge.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 11px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + BLUE_ACCENT + ";" +
-                "-fx-background-color: #ffffff;" +
-                "-fx-padding: 3 10;" +
-                "-fx-background-radius: 12;" +
-                "-fx-border-color: #b7d6f2;" +
-                "-fx-border-radius: 12;"
+                "-fx-font-size: 11px;-fx-font-weight: bold;-fx-text-fill: " + BLUE_ACCENT + ";" +
+                "-fx-background-color: #ffffff;-fx-padding: 3 10;-fx-background-radius: 12;" +
+                "-fx-border-color: #b7d6f2;-fx-border-radius: 12;"
         );
 
         profileNameDisplay = new Label("Admin");
         profileNameDisplay.setWrapText(true);
         profileNameDisplay.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 22px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + GREEN_DARK + ";"
+                "-fx-font-size: 22px;-fx-font-weight: bold;-fx-text-fill: " + GREEN_DARK + ";"
         );
 
         profileRoleDisplay = new Label("ADMINISTRATOR");
         profileRoleDisplay.setPadding(new Insets(5, 16, 5, 16));
         profileRoleDisplay.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 11.5px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #ffffff;" +
+                "-fx-font-size: 11.5px;-fx-font-weight: bold;-fx-text-fill: #ffffff;" +
                 "-fx-background-color: linear-gradient(to right, " + PURPLE_ACCENT + ", #8a5cc2);" +
                 "-fx-background-radius: 20;"
         );
@@ -211,9 +183,7 @@ public class AdminProfile {
         profileEmailDisplay.setWrapText(true);
         profileEmailDisplay.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 13px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + BLUE_ACCENT + ";"
+                "-fx-font-size: 13px;-fx-font-weight: bold;-fx-text-fill: " + BLUE_ACCENT + ";"
         );
 
         Region cardDivider = new Region();
@@ -224,45 +194,30 @@ public class AdminProfile {
         Label activeBadge = new Label("●  Active Admin Session");
         activeBadge.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 12.5px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + TEAL_ACCENT + ";" +
-                "-fx-background-color: #ffffff;" +
-                "-fx-padding: 7 16;" +
-                "-fx-background-radius: 14;" +
-                "-fx-border-color: #a9dec6;" +
-                "-fx-border-radius: 14;"
+                "-fx-font-size: 12.5px;-fx-font-weight: bold;-fx-text-fill: " + TEAL_ACCENT + ";" +
+                "-fx-background-color: #ffffff;-fx-padding: 7 16;-fx-background-radius: 14;" +
+                "-fx-border-color: #a9dec6;-fx-border-radius: 14;"
         );
 
         identityCard.getChildren().addAll(
-                avatarContainer,
-                uploadPhotoButton,
-                photoStatusBadge,
-                profileNameDisplay,
-                profileRoleDisplay,
-                profileEmailDisplay,
-                cardDivider,
-                activeBadge
+                avatarContainer, uploadPhotoButton, photoStatusBadge,
+                profileNameDisplay, profileRoleDisplay, profileEmailDisplay,
+                cardDivider, activeBadge
         );
 
-        // Right: Personal Information Card (no sub-line under Edit/Account heading)
         VBox formCard = new VBox(20);
         formCard.setPadding(new Insets(26, 28, 28, 28));
         attachPopCardStyle(
                 formCard,
                 "linear-gradient(to bottom right, #ffffff, #f5faf7, #f5f2fc)",
-                "#c5d8d0",
-                PURPLE_ACCENT,
-                20
+                "#c5d8d0", PURPLE_ACCENT, 20
         );
         HBox.setHgrow(formCard, Priority.ALWAYS);
 
         Label formTitle = new Label("Personal Information");
         formTitle.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 22px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + GREEN_DARK + ";"
+                "-fx-font-size: 22px;-fx-font-weight: bold;-fx-text-fill: " + GREEN_DARK + ";"
         );
 
         Region formDivider = new Region();
@@ -322,13 +277,7 @@ public class AdminProfile {
         buttonBar.setAlignment(Pos.CENTER_RIGHT);
         buttonBar.setPadding(new Insets(6, 0, 0, 0));
 
-        formCard.getChildren().addAll(
-                formTitle,
-                formDivider,
-                formGrid,
-                addressGroup,
-                buttonBar
-        );
+        formCard.getChildren().addAll(formTitle, formDivider, formGrid, addressGroup, buttonBar);
 
         contentRow.getChildren().addAll(identityCard, formCard);
         page.getChildren().addAll(headerBox, contentRow);
@@ -340,7 +289,7 @@ public class AdminProfile {
         ScrollPane scrollPane = new ScrollPane(page);
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setStyle("-fx-background: " + PAGE_BG + "; -fx-background-color: " + PAGE_BG + "; -fx-border-color: transparent;");
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent; -fx-border-color: transparent;");
         return scrollPane;
     }
 
@@ -354,17 +303,19 @@ public class AdminProfile {
         File selected = chooser.showOpenDialog(avatarContainer.getScene().getWindow());
         if (selected == null) return;
 
-        Image localPreview = new Image(selected.toURI().toString(), 240, 240, false, true);
+        String localUri = selected.toURI().toString();
+        Image localPreview = new Image(localUri, 240, 240, false, true);
         if (!localPreview.isError()) {
             avatarImageView.setImage(localPreview);
             avatarFallbackLabel.setVisible(false);
         }
+        Admin.setProfilePhoto(localUri);
+
         setAvatarDeepStyle(true, "#f59e0b");
         photoStatusBadge.setText("⏳ Uploading...");
 
         String rawUid = (currentDocId != null && !currentDocId.isBlank())
-                ? currentDocId
-                : AuthController.Session.getUid();
+                ? currentDocId : AuthController.Session.getUid();
 
         uploadPhotoButton.setDisable(true);
         saveButton.setDisable(true);
@@ -383,11 +334,9 @@ public class AdminProfile {
 
             ImageUploadController.UploadResult res = uploadTask.getValue();
             if (res == null || !res.ok() || res.secureUrl() == null || res.secureUrl().isBlank()) {
-                String msg = (res != null && res.message() != null)
-                        ? res.message()
-                        : "Cloudinary upload failed.";
+                String msg = (res != null && res.message() != null) ? res.message() : "Cloudinary upload failed.";
                 setAvatarDeepStyle(false, "#d6e9f7");
-                photoStatusBadge.setText("Upload Failed");
+                photoStatusBadge.setText("Local Photo Active");
                 statusLabel.setText("●  " + msg);
                 showAlert(msg);
                 return;
@@ -395,13 +344,12 @@ public class AdminProfile {
 
             savedPhotoUrl = res.secureUrl();
             savedPhotoPublicId = res.publicId() == null ? "" : res.publicId();
-
             loadAvatarFromUrl(savedPhotoUrl);
+            Admin.setProfilePhoto(savedPhotoUrl);
             statusLabel.setText("●  Photo uploaded to Cloudinary. Saving to Firestore...");
 
             String docId = (currentDocId != null && !currentDocId.isBlank())
-                    ? currentDocId
-                    : AuthController.Session.getUid();
+                    ? currentDocId : AuthController.Session.getUid();
             if (docId != null && !docId.isBlank()) {
                 currentDocId = docId;
                 saveProfileToFirestore();
@@ -412,7 +360,7 @@ public class AdminProfile {
             uploadPhotoButton.setDisable(false);
             saveButton.setDisable(false);
             setAvatarDeepStyle(false, "#d6e9f7");
-            photoStatusBadge.setText("Upload Error");
+            photoStatusBadge.setText("Local Photo Active");
             statusLabel.setText("●  Error uploading photo to Cloudinary.");
             showAlert("Error uploading photo to Cloudinary.");
         });
@@ -427,12 +375,9 @@ public class AdminProfile {
         double width = deep ? 4.5 : 3.0;
         avatarContainer.setStyle(
                 "-fx-background-color: linear-gradient(to bottom right, " + GREEN_DARK + ", " + PURPLE_ACCENT + ");" +
-                "-fx-background-radius: 48;" +
-                "-fx-border-color: " + borderHex + ";" +
-                "-fx-border-width: " + width + ";" +
-                "-fx-border-radius: 48;"
+                "-fx-background-radius: 48;-fx-border-color: " + borderHex + ";" +
+                "-fx-border-width: " + width + ";-fx-border-radius: 48;"
         );
-
         DropShadow glow = new DropShadow();
         glow.setRadius(deep ? 22 : 10);
         glow.setOffsetY(deep ? 6 : 3);
@@ -445,16 +390,13 @@ public class AdminProfile {
         String cacheBustedUrl = url + (url.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
         Image img = new Image(cacheBustedUrl, 240, 240, false, true);
         img.errorProperty().addListener((obs, wasErr, isErr) -> {
-            if (Boolean.TRUE.equals(isErr)) {
-                loadProfilePhotoFromAssets(savedPhotoPath);
-            }
+            if (Boolean.TRUE.equals(isErr)) loadProfilePhotoFromAssets(savedPhotoPath);
         });
         avatarImageView.setImage(img);
         avatarFallbackLabel.setVisible(false);
         setAvatarDeepStyle(true, GREEN_MID);
-        if (photoStatusBadge != null) {
-            photoStatusBadge.setText("✓ Cloudinary Live");
-        }
+        if (photoStatusBadge != null) photoStatusBadge.setText("✓ Cloudinary Live");
+        Admin.setProfilePhoto(url);
     }
 
     private void loadProfilePhotoFromAssets(String candidatePath) {
@@ -464,18 +406,18 @@ public class AdminProfile {
                 Paths.get(ASSET_PHOTO_PATH),
                 Paths.get("src/main/resources/" + ASSET_PHOTO_PATH)
         };
-
         for (Path path : candidates) {
             if (Files.exists(path)) {
-                Image img = new Image(path.toUri().toString(), 192, 192, false, true);
+                String uri = path.toUri().toString();
+                Image img = new Image(uri, 192, 192, false, true);
                 if (!img.isError()) {
                     avatarImageView.setImage(img);
                     avatarFallbackLabel.setVisible(false);
+                    Admin.setProfilePhoto(uri);
                     return;
                 }
             }
         }
-
         InputStream stream = getClass().getResourceAsStream("/" + ASSET_PHOTO_PATH);
         if (stream != null) {
             Image img = new Image(stream, 192, 192, false, true);
@@ -485,21 +427,13 @@ public class AdminProfile {
                 return;
             }
         }
-
         avatarImageView.setImage(null);
         avatarFallbackLabel.setVisible(true);
     }
 
-    private VBox coloredFieldBox(String labelText, TextField field,
-                                 String boxBg, String labelColor, String borderColor) {
+    private VBox coloredFieldBox(String labelText, TextField field, String boxBg, String labelColor, String borderColor) {
         Label lbl = new Label(labelText);
-        lbl.setStyle(
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-font-size: 12.5px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + labelColor + ";"
-        );
-
+        lbl.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12.5px;-fx-font-weight: bold;-fx-text-fill: " + labelColor + ";");
         VBox box = new VBox(7, lbl, field);
         box.setPadding(new Insets(14, 16, 14, 16));
         attachPopCardStyle(box, boxBg, borderColor, labelColor, 14);
@@ -512,128 +446,46 @@ public class AdminProfile {
         field.setPrefHeight(42);
         field.setMaxWidth(Double.MAX_VALUE);
         String base =
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: #ffffff;" +
-                "-fx-text-fill: " + GREEN_DARK + ";" +
-                "-fx-border-color: #c8dbd3;" +
-                "-fx-border-width: 1.3;" +
-                "-fx-border-radius: 10;" +
-                "-fx-background-radius: 10;" +
-                "-fx-padding: 6 13;" +
-                "-fx-font-size: 13.5px;" +
-                "-fx-font-weight: bold;";
+                "-fx-font-family: " + FONT_FAMILY + ";-fx-background-color: #ffffff;-fx-text-fill: " + GREEN_DARK + ";" +
+                "-fx-border-color: #c8dbd3;-fx-border-width: 1.3;-fx-border-radius: 10;-fx-background-radius: 10;" +
+                "-fx-padding: 6 13;-fx-font-size: 13.5px;-fx-font-weight: bold;";
         String focused =
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: #ffffff;" +
-                "-fx-text-fill: " + GREEN_DARK + ";" +
-                "-fx-border-color: " + focusColor + ";" +
-                "-fx-border-width: 1.8;" +
-                "-fx-border-radius: 10;" +
-                "-fx-background-radius: 10;" +
-                "-fx-padding: 6 13;" +
-                "-fx-font-size: 13.5px;" +
-                "-fx-font-weight: bold;";
+                "-fx-font-family: " + FONT_FAMILY + ";-fx-background-color: #ffffff;-fx-text-fill: " + GREEN_DARK + ";" +
+                "-fx-border-color: " + focusColor + ";-fx-border-width: 1.8;-fx-border-radius: 10;-fx-background-radius: 10;" +
+                "-fx-padding: 6 13;-fx-font-size: 13.5px;-fx-font-weight: bold;";
         field.setStyle(base);
         field.focusedProperty().addListener((obs, oldV, newV) -> field.setStyle(newV ? focused : base));
         return field;
     }
 
     private String readOnlyFieldStyle(String bg, String textColor, String borderColor) {
-        return "-fx-font-family: " + FONT_FAMILY + ";" +
-               "-fx-background-color: " + bg + ";" +
-               "-fx-text-fill: " + textColor + ";" +
-               "-fx-border-color: " + borderColor + ";" +
-               "-fx-border-width: 1.3;" +
-               "-fx-border-radius: 10;" +
-               "-fx-background-radius: 10;" +
-               "-fx-padding: 6 13;" +
-               "-fx-font-size: 13.5px;" +
-               "-fx-font-weight: bold;";
+        return "-fx-font-family: " + FONT_FAMILY + ";-fx-background-color: " + bg + ";-fx-text-fill: " + textColor + ";" +
+               "-fx-border-color: " + borderColor + ";-fx-border-width: 1.3;-fx-border-radius: 10;-fx-background-radius: 10;" +
+               "-fx-padding: 6 13;-fx-font-size: 13.5px;-fx-font-weight: bold;";
     }
 
     private void attachPopCardStyle(Region box, String bg, String borderColor, String glowHex, int radius) {
-        String base =
-                "-fx-background-color: " + bg + ";" +
-                "-fx-background-radius: " + radius + ";" +
-                "-fx-border-color: " + borderColor + ";" +
-                "-fx-border-width: 1.5;" +
-                "-fx-border-radius: " + radius + ";";
-        String popHover =
-                "-fx-background-color: " + bg + ";" +
-                "-fx-background-radius: " + radius + ";" +
-                "-fx-border-color: " + glowHex + ";" +
-                "-fx-border-width: 2.0;" +
-                "-fx-border-radius: " + radius + ";";
-
+        String base = "-fx-background-color: " + bg + ";-fx-background-radius: " + radius + ";-fx-border-color: " + borderColor + ";-fx-border-width: 1.5;-fx-border-radius: " + radius + ";";
+        String hover = "-fx-background-color: " + bg + ";-fx-background-radius: " + radius + ";-fx-border-color: " + glowHex + ";-fx-border-width: 2.0;-fx-border-radius: " + radius + ";";
         box.setStyle(base);
         box.setEffect(softShadow());
 
-        Color glowColor = Color.web(glowHex, 0.25);
         DropShadow popShadow = new DropShadow();
         popShadow.setRadius(18);
         popShadow.setOffsetY(7);
-        popShadow.setColor(glowColor);
+        popShadow.setColor(Color.web(glowHex, 0.25));
 
-        box.setOnMouseEntered(e -> {
-            box.setStyle(popHover);
-            box.setEffect(popShadow);
-            box.setTranslateY(-4);
-            box.setScaleX(1.01);
-            box.setScaleY(1.01);
-        });
-        box.setOnMouseExited(e -> {
-            box.setStyle(base);
-            box.setEffect(softShadow());
-            box.setTranslateY(0);
-            box.setScaleX(1.0);
-            box.setScaleY(1.0);
-        });
+        box.setOnMouseEntered(e -> { box.setStyle(hover); box.setEffect(popShadow); box.setTranslateY(-4); box.setScaleX(1.01); box.setScaleY(1.01); });
+        box.setOnMouseExited(e -> { box.setStyle(base); box.setEffect(softShadow()); box.setTranslateY(0); box.setScaleX(1.0); box.setScaleY(1.0); });
     }
 
-    private void applyPopButton(Button btn,
-                              String baseBg, String baseText,
-                              String hoverBg, String hoverText,
-                              String borderColor) {
-        String base =
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: " + baseBg + ";" +
-                "-fx-text-fill: " + baseText + ";" +
-                "-fx-font-size: 13.5px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 11 22;" +
-                "-fx-background-radius: 12;" +
-                "-fx-border-color: " + borderColor + ";" +
-                "-fx-border-width: 1.4;" +
-                "-fx-border-radius: 12;" +
-                "-fx-cursor: hand;";
-        String hover =
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: " + hoverBg + ";" +
-                "-fx-text-fill: " + hoverText + ";" +
-                "-fx-font-size: 13.5px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 11 22;" +
-                "-fx-background-radius: 12;" +
-                "-fx-border-color: " + GREEN_DARK + ";" +
-                "-fx-border-width: 1.5;" +
-                "-fx-border-radius: 12;" +
-                "-fx-cursor: hand;";
+    private void applyPopButton(Button btn, String baseBg, String baseText, String hoverBg, String hoverText, String borderColor) {
+        String base = "-fx-font-family: " + FONT_FAMILY + ";-fx-background-color: " + baseBg + ";-fx-text-fill: " + baseText + ";-fx-font-size: 13.5px;-fx-font-weight: bold;-fx-padding: 11 22;-fx-background-radius: 12;-fx-border-color: " + borderColor + ";-fx-border-width: 1.4;-fx-border-radius: 12;-fx-cursor: hand;";
+        String hover = "-fx-font-family: " + FONT_FAMILY + ";-fx-background-color: " + hoverBg + ";-fx-text-fill: " + hoverText + ";-fx-font-size: 13.5px;-fx-font-weight: bold;-fx-padding: 11 22;-fx-background-radius: 12;-fx-border-color: " + GREEN_DARK + ";-fx-border-width: 1.5;-fx-border-radius: 12;-fx-cursor: hand;";
         btn.setStyle(base);
         btn.setEffect(softShadow());
-        btn.setOnMouseEntered(e -> {
-            if (!btn.isDisabled()) {
-                btn.setStyle(hover);
-                btn.setTranslateY(-3);
-                btn.setScaleX(1.03);
-                btn.setScaleY(1.03);
-            }
-        });
-        btn.setOnMouseExited(e -> {
-            btn.setStyle(base);
-            btn.setTranslateY(0);
-            btn.setScaleX(1.0);
-            btn.setScaleY(1.0);
-        });
+        btn.setOnMouseEntered(e -> { if (!btn.isDisabled()) { btn.setStyle(hover); btn.setTranslateY(-3); btn.setScaleX(1.03); btn.setScaleY(1.03); } });
+        btn.setOnMouseExited(e -> { btn.setStyle(base); btn.setTranslateY(0); btn.setScaleX(1.0); btn.setScaleY(1.0); });
     }
 
     private DropShadow softShadow() {
@@ -651,14 +503,13 @@ public class AdminProfile {
 
         String displayName = (name != null && !name.isBlank()) ? name : "Admin";
         String displayEmail = (email != null && !email.isBlank()) ? email : "admin@mydairyfarm.com";
-        if (uid != null && !uid.isBlank() && currentDocId.isBlank()) {
-            currentDocId = uid;
-        }
+        if (uid != null && !uid.isBlank() && currentDocId.isBlank()) currentDocId = uid;
 
         nameField.setText(displayName);
         emailField.setText(displayEmail);
         roleField.setText("ADMIN");
         updateSummaryCard(displayName, displayEmail, "ADMINISTRATOR");
+        Admin.setProfileName(displayName);
     }
 
     private void updateSummaryCard(String name, String email, String role) {
@@ -667,13 +518,11 @@ public class AdminProfile {
         profileNameDisplay.setText(safeName);
         profileEmailDisplay.setText((email == null || email.isBlank()) ? "-" : email.trim());
         profileRoleDisplay.setText((role == null || role.isBlank()) ? "ADMINISTRATOR" : role.trim().toUpperCase());
+        Admin.setProfileName(safeName);
     }
 
     private void loadProfileFromFirestore() {
-        if (statusLabel != null) {
-            statusLabel.setText("●  Syncing profile from Firestore...");
-        }
-
+        if (statusLabel != null) statusLabel.setText("●  Syncing profile from Firestore...");
         String sessionUid = AuthController.Session.getUid();
         String sessionEmail = AuthController.Session.getEmail();
 
@@ -682,7 +531,6 @@ public class AdminProfile {
             protected JSONObject call() {
                 JSONArray users = firestoreService.fetchUsers();
                 if (users == null) return null;
-
                 for (int i = 0; i < users.length(); i++) {
                     JSONObject doc = users.optJSONObject(i);
                     if (doc == null) continue;
@@ -693,11 +541,8 @@ public class AdminProfile {
                     String uid = FirestoreProductService.getStr(fields, "uid");
                     String email = FirestoreProductService.getStr(fields, "email");
 
-                    boolean matchesUid = sessionUid != null && !sessionUid.isBlank()
-                            && (sessionUid.equals(uid) || sessionUid.equals(docId));
-                    boolean matchesEmail = sessionEmail != null && !sessionEmail.isBlank()
-                            && sessionEmail.equalsIgnoreCase(email);
-
+                    boolean matchesUid = sessionUid != null && !sessionUid.isBlank() && (sessionUid.equals(uid) || sessionUid.equals(docId));
+                    boolean matchesEmail = sessionEmail != null && !sessionEmail.isBlank() && sessionEmail.equalsIgnoreCase(email);
                     if (matchesUid || matchesEmail) {
                         return new JSONObject().put("docId", docId).put("fields", fields);
                     }
@@ -708,11 +553,7 @@ public class AdminProfile {
 
         task.setOnSucceeded(e -> {
             JSONObject result = task.getValue();
-            if (result == null) {
-                statusLabel.setText("●  Showing active session details.");
-                return;
-            }
-
+            if (result == null) { statusLabel.setText("●  Showing active session details."); return; }
             currentDocId = result.optString("docId", currentDocId);
             JSONObject f = result.optJSONObject("fields");
             if (f != null) {
@@ -739,21 +580,13 @@ public class AdminProfile {
                     savedPhotoPath = photoPath;
                     loadProfilePhotoFromAssets(photoPath);
                 }
-
-                updateSummaryCard(
-                        nameField.getText(),
-                        emailField.getText(),
-                        roleField.getText()
-                );
+                updateSummaryCard(nameField.getText(), emailField.getText(), roleField.getText());
             }
             statusLabel.setText("●  Profile synced with Firestore.");
         });
 
         task.setOnFailed(e -> statusLabel.setText("●  Could not sync profile from Firestore."));
-
-        Thread worker = new Thread(task);
-        worker.setDaemon(true);
-        worker.start();
+        Thread worker = new Thread(task); worker.setDaemon(true); worker.start();
     }
 
     private void saveProfileToFirestore() {
@@ -761,19 +594,9 @@ public class AdminProfile {
         String phone = phoneField.getText().trim();
         String address = addressField.getText().trim();
 
-        if (name.isEmpty()) {
-            showAlert("Please enter your full name.");
-            return;
-        }
-
-        if (currentDocId == null || currentDocId.isBlank()) {
-            currentDocId = AuthController.Session.getUid();
-        }
-
-        if (currentDocId == null || currentDocId.isBlank()) {
-            showAlert("No active admin document ID found.");
-            return;
-        }
+        if (name.isEmpty()) { showAlert("Please enter your full name."); return; }
+        if (currentDocId == null || currentDocId.isBlank()) currentDocId = AuthController.Session.getUid();
+        if (currentDocId == null || currentDocId.isBlank()) { showAlert("No active admin document ID found."); return; }
 
         saveButton.setDisable(true);
         statusLabel.setText("●  Saving profile to Firestore...");
@@ -799,6 +622,9 @@ public class AdminProfile {
             saveButton.setDisable(false);
             if (Boolean.TRUE.equals(task.getValue())) {
                 updateSummaryCard(name, emailField.getText(), roleField.getText());
+                if (savedPhotoUrl != null && !savedPhotoUrl.isBlank()) {
+                    Admin.setProfilePhoto(savedPhotoUrl);
+                }
                 statusLabel.setText("●  Profile saved successfully.");
                 showAlert("Admin profile updated in Firestore.");
             } else {
@@ -813,9 +639,7 @@ public class AdminProfile {
             showAlert("Error saving profile to Firestore.");
         });
 
-        Thread worker = new Thread(task);
-        worker.setDaemon(true);
-        worker.start();
+        Thread worker = new Thread(task); worker.setDaemon(true); worker.start();
     }
 
     private void showAlert(String message) {

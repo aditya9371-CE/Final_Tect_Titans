@@ -28,9 +28,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 
@@ -47,7 +49,9 @@ public class Payments {
             "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
             "/databases/(default)/documents";
 
-    private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(15))
+            .build();
 
     private static final ObservableList<Payment> payments =
             FXCollections.observableArrayList();
@@ -331,6 +335,7 @@ public class Payments {
                 String paidAt = Instant.now().toString();
                 String today = LocalDate.now().toString();
                 String safeLinkId = paymentLinkId == null ? "" : paymentLinkId;
+                String customerUid = AuthController.Session.getUid() == null ? "" : AuthController.Session.getUid();
 
                 boolean payOk = patchFields("payments", payment.paymentId, new JSONObject()
                         .put("status", new JSONObject().put("stringValue", "Paid"))
@@ -343,13 +348,17 @@ public class Payments {
                 boolean hasOrderId = payment.orderId != null
                         && !payment.orderId.isBlank()
                         && !"N/A".equals(payment.orderId);
+
                 if (hasOrderId) {
                     orderOk = patchFields("orders", payment.orderId, new JSONObject()
                             .put("paymentStatus", new JSONObject().put("stringValue", "Paid"))
-                            .put("orderStatus", new JSONObject().put("stringValue", "CONFIRMED"))
+                            .put("orderStatus", new JSONObject().put("stringValue", "WAITING_TRANSPORT"))
+                            .put("transportDecision", new JSONObject().put("stringValue", "PENDING"))
+                            .put("farmerDecision", new JSONObject().put("stringValue", "PENDING"))
                             .put("paymentLinkId", new JSONObject().put("stringValue", safeLinkId))
                             .put("farmerAmount", new JSONObject().put("doubleValue", payment.farmerAmount))
                             .put("transportAmount", new JSONObject().put("doubleValue", payment.transportAmount))
+                            .put("paidAt", new JSONObject().put("stringValue", paidAt))
                             .put("confirmedAt", new JSONObject().put("stringValue", paidAt)));
                 }
 
@@ -361,26 +370,18 @@ public class Payments {
                             .put("orderId", new JSONObject().put("stringValue", payment.orderId))
                             .put("paymentId", new JSONObject().put("stringValue", payment.paymentId))
                             .put("paymentLinkId", new JSONObject().put("stringValue", safeLinkId))
+                            .put("customerUid", new JSONObject().put("stringValue", customerUid))
+                            .put("farmerAmount", new JSONObject().put("doubleValue", payment.farmerAmount))
                             .put("transportAmount", new JSONObject().put("doubleValue", payment.transportAmount))
                             .put("transportFeeType", new JSONObject().put("stringValue", "ONE_TIME_PER_ORDER"))
                             .put("paymentStatus", new JSONObject().put("stringValue", "Paid"))
+                            .put("transportDecision", new JSONObject().put("stringValue", "PENDING"))
+                            .put("farmerDecision", new JSONObject().put("stringValue", "PENDING"))
                             .put("status", new JSONObject().put("stringValue", "NEW"))
                             .put("date", new JSONObject().put("stringValue", today))
                             .put("createdAt", new JSONObject().put("stringValue", paidAt))
                             .put("paidAt", new JSONObject().put("stringValue", paidAt)));
                 }
-
-                patchFields("notifications", "NOTIF-CONFIRMED-" + payment.paymentId, new JSONObject()
-                        .put("targetRole", new JSONObject().put("stringValue", "FARMER"))
-                        .put("orderId", new JSONObject().put("stringValue", payment.orderId))
-                        .put("paymentId", new JSONObject().put("stringValue", payment.paymentId))
-                        .put("type", new JSONObject().put("stringValue", "ORDER_CONFIRMED"))
-                        .put("amount", new JSONObject().put("doubleValue", payment.farmerAmount))
-                        .put("message", new JSONObject().put("stringValue",
-                                "Order Confirmed! Farmer share ₹" + String.format("%.2f", payment.farmerAmount)
-                                        + " received for " + payment.orderId + "."))
-                        .put("read", new JSONObject().put("booleanValue", false))
-                        .put("createdAt", new JSONObject().put("stringValue", paidAt)));
 
                 patchFields("notifications", "NOTIF-TRANSPORT-PAID-" + payment.paymentId, new JSONObject()
                         .put("targetRole", new JSONObject().put("stringValue", "TRANSPORT"))
@@ -389,28 +390,9 @@ public class Payments {
                         .put("type", new JSONObject().put("stringValue", "TRANSPORT_FEE_READY"))
                         .put("amount", new JSONObject().put("doubleValue", payment.transportAmount))
                         .put("message", new JSONObject().put("stringValue",
-                                "Transport fee (20%): ₹" + String.format("%.2f", payment.transportAmount)
-                                        + " queued for " + payment.orderId + "."))
+                                "New paid delivery request " + payment.orderId + " (20% fee: ₹"
+                                        + String.format("%.2f", payment.transportAmount) + "). Accept or Reject."))
                         .put("read", new JSONObject().put("booleanValue", false))
-                        .put("createdAt", new JSONObject().put("stringValue", paidAt)));
-
-                patchFields("earnings", "ERN-" + payment.paymentId, new JSONObject()
-                        .put("earningId", new JSONObject().put("stringValue", "ERN-" + payment.paymentId))
-                        .put("orderId", new JSONObject().put("stringValue", payment.orderId))
-                        .put("paymentId", new JSONObject().put("stringValue", payment.paymentId))
-                        .put("amount", new JSONObject().put("doubleValue", payment.farmerAmount))
-                        .put("status", new JSONObject().put("stringValue", "Paid"))
-                        .put("date", new JSONObject().put("stringValue", today))
-                        .put("createdAt", new JSONObject().put("stringValue", paidAt)));
-
-                patchFields("transport_earnings", "TRN-" + payment.paymentId, new JSONObject()
-                        .put("earningId", new JSONObject().put("stringValue", "TRN-" + payment.paymentId))
-                        .put("orderId", new JSONObject().put("stringValue", payment.orderId))
-                        .put("paymentId", new JSONObject().put("stringValue", payment.paymentId))
-                        .put("amount", new JSONObject().put("doubleValue", payment.transportAmount))
-                        .put("rate", new JSONObject().put("doubleValue", 0.20))
-                        .put("status", new JSONObject().put("stringValue", "Pending Payout"))
-                        .put("date", new JSONObject().put("stringValue", today))
                         .put("createdAt", new JSONObject().put("stringValue", paidAt)));
 
                 return (payOk || orderOk) && trReqOk;
@@ -426,21 +408,21 @@ public class Payments {
             }
 
             payment.status = "Paid";
-            MyOrders.updateOrderStatus(payment.orderId, "Confirmed");
+            MyOrders.updateOrderStatus(payment.orderId, "WAITING_TRANSPORT");
             refreshPaymentsUI();
 
             if (statusLabel != null) {
-                statusLabel.setText("Payment Paid • Transport request (+1) queued.");
+                statusLabel.setText("Payment Paid • Sent to Transport for Accept/Reject.");
             }
 
             Alert alert = new Alert(Alert.AlertType.INFORMATION);
             alert.setTitle("Payment Successful");
-            alert.setHeaderText("Order Confirmed");
+            alert.setHeaderText("Sent to Transport");
             alert.setContentText(
                     "Payment of ₹" + String.format("%.2f", payment.amount) + " completed.\n" +
-                    "Farmer Share (100%): ₹" + String.format("%.2f", payment.farmerAmount) + "\n" +
+                    "Farmer Share (100%): ₹" + String.format("%.2f", payment.farmerAmount) + " (after Farmer Accept)\n" +
                     "Transport Fee (20%): ₹" + String.format("%.2f", payment.transportAmount) + "\n" +
-                    "Transport dispatch request (+1) sent."
+                    "Delivery boy will now Accept/Reject, then Farmer will Accept/Reject."
             );
             alert.showAndWait();
         });
@@ -563,8 +545,15 @@ public class Payments {
     private static boolean patchFields(String collection, String docId, JSONObject fields) throws Exception {
         if (docId == null || docId.isBlank()) return false;
         JSONObject body = new JSONObject().put("fields", fields);
+
+        StringBuilder mask = new StringBuilder();
+        Iterator<String> keys = fields.keys();
+        while (keys.hasNext()) {
+            mask.append("&updateMask.fieldPaths=").append(encodeSegment(keys.next()));
+        }
+
         String url = FIRESTORE_BASE + "/" + encodeSegment(collection) + "/"
-                + encodeSegment(docId) + "?key=" + API_KEY;
+                + encodeSegment(docId) + "?key=" + API_KEY + mask;
         HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .header("Content-Type", "application/json")
@@ -576,7 +565,18 @@ public class Payments {
         }
 
         HttpResponse<String> resp = HTTP_CLIENT.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
-        System.out.println("PATCH " + collection + "/" + docId + " -> " + resp.statusCode() + " | " + resp.body());
+        if (resp.statusCode() == 404) {
+            String createUrl = FIRESTORE_BASE + "/" + encodeSegment(collection)
+                    + "?documentId=" + encodeSegment(docId) + "&key=" + API_KEY;
+            HttpRequest.Builder postBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(createUrl))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+            if (token != null && !token.isBlank()) {
+                postBuilder.header("Authorization", "Bearer " + token);
+            }
+            resp = HTTP_CLIENT.send(postBuilder.build(), HttpResponse.BodyHandlers.ofString());
+        }
         return resp.statusCode() >= 200 && resp.statusCode() < 300;
     }
 
@@ -630,15 +630,8 @@ public class Payments {
         LocalDate date;
         String status;
 
-        Payment(
-                String paymentId,
-                String orderId,
-                double amount,
-                double farmerAmount,
-                double transportAmount,
-                LocalDate date,
-                String status
-        ) {
+        Payment(String paymentId, String orderId, double amount,
+                double farmerAmount, double transportAmount, LocalDate date, String status) {
             this.paymentId = paymentId;
             this.orderId = orderId;
             this.amount = amount;
@@ -649,4 +642,3 @@ public class Payments {
         }
     }
 }
- 

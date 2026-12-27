@@ -7,9 +7,11 @@ import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
+import javafx.scene.effect.DropShadow;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
@@ -26,6 +28,11 @@ import java.util.concurrent.atomic.AtomicReference;
 public class ProductPickupsPage {
 
     private static final String CLOUDINARY_FOLDER = "dairyfarm/pickups";
+
+    private static final String FONT_FAMILY = "'Poppins', 'Segoe UI', 'Arial', sans-serif";
+    private static final String PAGE_BG = "linear-gradient(to bottom right, #dcebe2, #e7f0ea, #eee6d5)";
+    private static final String TEXT_DARK = "#123426";
+    private static final String TEXT_MUTED = "#4d6357";
 
     private final FirestoreProductService firestoreService = new FirestoreProductService();
     private final ImageUploadController imageUploader = new ImageUploadController();
@@ -45,17 +52,34 @@ public class ProductPickupsPage {
     public ScrollPane getContent() {
         Label title = new Label("Farmer Product Pickup Requests");
         title.setStyle(
-                "-fx-font-size: 26px;" +
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 27px;" +
                 "-fx-font-weight: bold;" +
-                "-fx-text-fill: #114e3e;");
+                "-fx-text-fill: " + TEXT_DARK + ";");
 
         Label subTitle = new Label("Collect finished dairy products from farmers with cold-chain handling instructions.");
-        subTitle.setStyle("-fx-font-size: 14px; -fx-text-fill: #5f7067;");
+        subTitle.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 13.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + TEXT_MUTED + ";");
 
-        syncStatusLabel = new Label("Syncing pickups from Firestore...");
-        syncStatusLabel.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #4f6358;");
+        syncStatusLabel = new Label("●  Syncing pickups from Firestore...");
+        syncStatusLabel.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 12.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: #0f766e;");
 
-        VBox titleBox = new VBox(4, title, subTitle, syncStatusLabel);
+        VBox titleBox = new VBox(5, title, subTitle, syncStatusLabel);
+        titleBox.setPadding(new Insets(18, 24, 18, 24));
+        titleBox.setStyle(
+                "-fx-background-color: linear-gradient(to right, #d1fae5, #e0f2fe, #ede9fe);" +
+                "-fx-border-color: #7dd3fc;" +
+                "-fx-border-width: 1.5px;" +
+                "-fx-border-radius: 16px;" +
+                "-fx-background-radius: 16px;");
+        titleBox.setEffect(softShadow(Color.rgb(14, 116, 144, 0.12)));
 
         kpiTotal = new Text("4");
         kpiAwaiting = new Text("2");
@@ -64,39 +88,27 @@ public class ProductPickupsPage {
 
         HBox kpiRow = new HBox(
                 16,
-                createKpiCard("Total Pickups", kpiTotal, "#e3edeb"),
-                createKpiCard("Awaiting Pickup", kpiAwaiting, "#ebf9f5"),
-                createKpiCard("Chilled Items", kpiChilled, "#daf3ec"),
-                createKpiCard("Picked Up", kpiPickedUp, "#e3edeb"));
+                createKpiCard("Total Pickups", kpiTotal, "linear-gradient(to bottom right, #eff6ff, #dbeafe)", "#60a5fa", "#1d4ed8"),
+                createKpiCard("Awaiting Pickup", kpiAwaiting, "linear-gradient(to bottom right, #fefce8, #fef08a)", "#facc15", "#a16207"),
+                createKpiCard("Chilled Items", kpiChilled, "linear-gradient(to bottom right, #f0fdfa, #ccfbf1)", "#2dd4bf", "#0f766e"),
+                createKpiCard("Picked Up", kpiPickedUp, "linear-gradient(to bottom right, #ecfdf5, #d1fae5)", "#34d399", "#047857"));
 
         searchField = new TextField();
         searchField.setPromptText("Search by product, farmer or batch ID...");
-        searchField.setPrefWidth(270);
-        searchField.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-border-color: #cbd8cf;" +
-                "-fx-border-radius: 8px;" +
-                "-fx-background-radius: 8px;" +
-                "-fx-padding: 8 12 8 12;" +
-                "-fx-font-size: 13px;");
+        searchField.setPrefWidth(275);
+        searchField.setStyle(filterInputStyle("#93c5fd"));
+        searchField.focusedProperty().addListener((obs, o, focused) ->
+                searchField.setStyle(filterInputStyle(focused ? "#2563eb" : "#93c5fd")));
 
         productBox = new ComboBox<>();
         productBox.getItems().addAll("All Products", "Paneer", "Curd", "Ghee", "Buttermilk");
         productBox.setValue("All Products");
-        productBox.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-border-color: #cbd8cf;" +
-                "-fx-border-radius: 8px;" +
-                "-fx-background-radius: 8px;");
+        productBox.setStyle(filterComboStyle("#6ee7b7"));
 
         statusBox = new ComboBox<>();
         statusBox.getItems().addAll("All Status", "Awaiting Pickup", "Assigned", "Picked Up");
         statusBox.setValue("All Status");
-        statusBox.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-border-color: #cbd8cf;" +
-                "-fx-border-radius: 8px;" +
-                "-fx-background-radius: 8px;");
+        statusBox.setStyle(filterComboStyle("#c4b5fd"));
 
         searchField.textProperty().addListener((obs, o, n) -> renderGrid());
         productBox.valueProperty().addListener((obs, o, n) -> renderGrid());
@@ -105,48 +117,45 @@ public class ProductPickupsPage {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button refreshBtn = new Button("↻ Refresh");
-        refreshBtn.setPadding(new Insets(9, 14, 9, 14));
-        refreshBtn.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-text-fill: #114e3e;" +
-                "-fx-font-size: 13px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-border-color: #cbd8cf;" +
-                "-fx-border-radius: 8px;" +
-                "-fx-background-radius: 8px;" +
-                "-fx-cursor: hand;");
+        Button refreshBtn = colorfulButton(
+                "↻  Refresh",
+                "linear-gradient(to right, #0284c7, #06b6d4)",
+                "linear-gradient(to right, #0369a1, #0891b2)",
+                "#ffffff",
+                "#67e8f9"
+        );
         refreshBtn.setOnAction(e -> fetchPickupsFromFirestore());
 
-        Button scheduleBtn = new Button("+ Schedule Pickup");
-        scheduleBtn.setPadding(new Insets(9, 16, 9, 16));
-        scheduleBtn.setStyle(
-                "-fx-background-color: #114e3e;" +
-                "-fx-text-fill: white;" +
-                "-fx-font-size: 13px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-background-radius: 8px;" +
-                "-fx-cursor: hand;");
+        Button scheduleBtn = colorfulButton(
+                "+  Schedule Pickup",
+                "linear-gradient(to right, #059669, #10b981)",
+                "linear-gradient(to right, #047857, #059669)",
+                "#ffffff",
+                "#6ee7b7"
+        );
         scheduleBtn.setOnAction(e -> openScheduleDialog());
 
         HBox filterBar = new HBox(10, searchField, productBox, statusBox, spacer, refreshBtn, scheduleBtn);
         filterBar.setAlignment(Pos.CENTER_LEFT);
         filterBar.setPadding(new Insets(14));
         filterBar.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-border-color: #DDEFE2;" +
+                "-fx-background-color: linear-gradient(to right, #f0f9ff, #f5f3ff, #ecfdf5);" +
+                "-fx-border-color: #93c5fd;" +
                 "-fx-border-width: 1.5px;" +
-                "-fx-border-radius: 12px;" +
-                "-fx-background-radius: 12px;");
+                "-fx-border-radius: 16px;" +
+                "-fx-background-radius: 16px;");
+        filterBar.setEffect(softShadow(Color.rgb(15, 23, 42, 0.08)));
 
         grid = new GridPane();
-        grid.setHgap(16);
-        grid.setVgap(16);
+        grid.setHgap(18);
+        grid.setVgap(18);
 
         ColumnConstraints col1 = new ColumnConstraints();
         col1.setPercentWidth(50);
+        col1.setHgrow(Priority.ALWAYS);
         ColumnConstraints col2 = new ColumnConstraints();
         col2.setPercentWidth(50);
+        col2.setHgrow(Priority.ALWAYS);
         grid.getColumnConstraints().addAll(col1, col2);
 
         loadSamplePickups();
@@ -155,14 +164,39 @@ public class ProductPickupsPage {
 
         VBox content = new VBox(20, titleBox, kpiRow, filterBar, grid);
         content.setPadding(new Insets(28));
-        content.setStyle("-fx-background-color: #f8faf6;");
+        content.setStyle("-fx-background-color: " + PAGE_BG + "; -fx-font-family: " + FONT_FAMILY + ";");
 
         ScrollPane scrollPane = new ScrollPane(content);
         scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: #f8faf6; -fx-background-color: #f8faf6;");
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
 
         fetchPickupsFromFirestore();
         return scrollPane;
+    }
+
+    private String filterInputStyle(String borderHex) {
+        return "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: #ffffff;" +
+                "-fx-text-fill: " + TEXT_DARK + ";" +
+                "-fx-border-color: " + borderHex + ";" +
+                "-fx-border-width: 1.5px;" +
+                "-fx-border-radius: 10px;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-padding: 9 12 9 12;" +
+                "-fx-font-size: 13px;" +
+                "-fx-font-weight: bold;";
+    }
+
+    private String filterComboStyle(String borderHex) {
+        return "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: #ffffff;" +
+                "-fx-border-color: " + borderHex + ";" +
+                "-fx-border-width: 1.5px;" +
+                "-fx-border-radius: 10px;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-padding: 3 6 3 6;" +
+                "-fx-font-weight: bold;";
     }
 
     private void loadSamplePickups() {
@@ -195,7 +229,7 @@ public class ProductPickupsPage {
 
     private void fetchPickupsFromFirestore() {
         if (syncStatusLabel != null) {
-            syncStatusLabel.setText("Syncing pickups from Firestore...");
+            syncStatusLabel.setText("●  Syncing pickups from Firestore...");
         }
 
         Task<List<PickupItem>> task = new Task<>() {
@@ -269,10 +303,10 @@ public class ProductPickupsPage {
             if (remote != null && !remote.isEmpty()) {
                 pickupItems.clear();
                 pickupItems.addAll(remote);
-                syncStatusLabel.setText("Synced " + remote.size() + " pickups from Firestore.");
+                syncStatusLabel.setText("●  Synced " + remote.size() + " pickups from Firestore.");
             } else {
                 loadSamplePickups();
-                syncStatusLabel.setText("No Firestore pickups found — showing sample schedule.");
+                syncStatusLabel.setText("●  No Firestore pickups found — showing sample schedule.");
             }
             updateKpis();
             renderGrid();
@@ -280,7 +314,7 @@ public class ProductPickupsPage {
 
         task.setOnFailed(ev -> {
             loadSamplePickups();
-            syncStatusLabel.setText("Offline / fallback mode — showing local pickups.");
+            syncStatusLabel.setText("●  Offline / fallback mode — showing local pickups.");
             updateKpis();
             renderGrid();
         });
@@ -297,6 +331,10 @@ public class ProductPickupsPage {
 
         ButtonType saveBtn = new ButtonType("Save", ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(saveBtn, ButtonType.CANCEL);
+        dialog.getDialogPane().setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: linear-gradient(to bottom right, #f0f9ff, #ecfdf5);"
+        );
 
         TextField idField = new TextField("PR-" + (200 + pickupItems.size() + 1));
         TextField productField = new TextField("Fresh Malai Paneer");
@@ -307,11 +345,18 @@ public class ProductPickupsPage {
         TextField litresField = new TextField("25");
         CheckBox chilledCheck = new CheckBox("Chilled / Cold-Chain");
         chilledCheck.setSelected(true);
+        chilledCheck.setStyle("-fx-font-weight: bold; -fx-text-fill: #0f766e;");
 
         AtomicReference<File> chosenPhotoRef = new AtomicReference<>();
         Label photoStatusLbl = new Label("No photo selected");
-        photoStatusLbl.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #5f7067;");
-        Button choosePhotoBtn = new Button("Choose Photo");
+        photoStatusLbl.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 11.5px; -fx-text-fill: " + TEXT_MUTED + ";");
+        Button choosePhotoBtn = colorfulButton(
+                "Choose Photo",
+                "linear-gradient(to right, #7c3aed, #a855f7)",
+                "linear-gradient(to right, #6d28d9, #9333ea)",
+                "#ffffff",
+                "#d8b4fe"
+        );
         choosePhotoBtn.setOnAction(ev -> {
             FileChooser chooser = new FileChooser();
             chooser.setTitle("Select Pickup Photo");
@@ -378,7 +423,7 @@ public class ProductPickupsPage {
 
             File photoToUpload = chosenPhotoRef.get();
             if (photoToUpload != null && syncStatusLabel != null) {
-                syncStatusLabel.setText("Uploading pickup photo to Cloudinary...");
+                syncStatusLabel.setText("●  Uploading pickup photo to Cloudinary...");
             }
 
             Task<Boolean> task = new Task<>() {
@@ -423,8 +468,8 @@ public class ProductPickupsPage {
                 updateKpis();
                 renderGrid();
                 syncStatusLabel.setText(Boolean.TRUE.equals(task.getValue())
-                        ? "Scheduled " + item.id + " in Firestore."
-                        : "Added locally.");
+                        ? "●  Scheduled " + item.id + " in Firestore."
+                        : "●  Added locally.");
             });
 
             Thread worker = new Thread(task);
@@ -436,6 +481,17 @@ public class ProductPickupsPage {
     private void confirmPickup(PickupItem item, Button actionBtn) {
         actionBtn.setDisable(true);
         actionBtn.setText("Saving...");
+        actionBtn.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: linear-gradient(to right, #0284c7, #38bdf8);" +
+                "-fx-text-fill: #ffffff;" +
+                "-fx-border-color: #bae6fd;" +
+                "-fx-border-width: 1.2px;" +
+                "-fx-border-radius: 10px;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-font-size: 12.5px;" +
+                "-fx-font-weight: bold;"
+        );
 
         Task<Boolean> task = new Task<>() {
             @Override
@@ -456,8 +512,8 @@ public class ProductPickupsPage {
             updateKpis();
             renderGrid();
             syncStatusLabel.setText(Boolean.TRUE.equals(task.getValue())
-                    ? "Confirmed pickup " + item.id + " in Firestore."
-                    : "Confirmed pickup " + item.id + " locally.");
+                    ? "●  Confirmed pickup " + item.id + " in Firestore."
+                    : "●  Confirmed pickup " + item.id + " locally.");
         });
 
         task.setOnFailed(ev -> {
@@ -519,53 +575,72 @@ public class ProductPickupsPage {
         }
 
         for (int i = 0; i < filtered.size(); i++) {
-            grid.add(createProductCard(filtered.get(i)), i % 2, i / 2);
+            grid.add(createProductCard(filtered.get(i), i), i % 2, i / 2);
         }
     }
 
-    private VBox createKpiCard(String label, Text tValue, String bgColor) {
+    private VBox createKpiCard(String label, Text tValue, String bgGradient, String borderColor, String valueColor) {
         Text tLabel = new Text(label);
-        tLabel.setStyle("-fx-font-size: 13px; -fx-fill: #3f5248;");
+        tLabel.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12.5px; -fx-font-weight: bold; -fx-fill: " + TEXT_MUTED + ";");
 
-        tValue.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-fill: #114e3e;");
+        tValue.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 24px; -fx-font-weight: bold; -fx-fill: " + valueColor + ";");
 
         VBox card = new VBox(5, tLabel, tValue);
         card.setPadding(new Insets(16));
-        card.setStyle(
-                "-fx-background-color: " + bgColor + ";" +
-                "-fx-border-color: #B7E4D2;" +
-                "-fx-border-width: 1.5px;" +
-                "-fx-border-radius: 12px;" +
-                "-fx-background-radius: 12px;");
+        String base =
+                "-fx-background-color: " + bgGradient + ";" +
+                "-fx-border-color: " + borderColor + ";" +
+                "-fx-border-width: 1.6px;" +
+                "-fx-border-radius: 16px;" +
+                "-fx-background-radius: 16px;";
+        String hover =
+                "-fx-background-color: " + bgGradient + ";" +
+                "-fx-border-color: " + borderColor + ";" +
+                "-fx-border-width: 2.3px;" +
+                "-fx-border-radius: 16px;" +
+                "-fx-background-radius: 16px;";
+        card.setStyle(base);
+        card.setEffect(softShadow(Color.rgb(15, 23, 42, 0.08)));
+        card.setOnMouseEntered(e -> { card.setStyle(hover); card.setTranslateY(-2.5); });
+        card.setOnMouseExited(e -> { card.setStyle(base); card.setTranslateY(0); });
         HBox.setHgrow(card, Priority.ALWAYS);
         return card;
     }
 
-    private HBox createProductCard(PickupItem item) {
+    private HBox createProductCard(PickupItem item, int index) {
+        String[][] cardThemes = {
+                {"linear-gradient(to bottom right, #eff6ff, #dbeafe)", "#60a5fa", "#1e40af"},
+                {"linear-gradient(to bottom right, #ecfdf5, #d1fae5)", "#34d399", "#065f46"},
+                {"linear-gradient(to bottom right, #f5f3ff, #ede9fe)", "#a78bfa", "#5b21b6"},
+                {"linear-gradient(to bottom right, #fdf2f8, #fce7f3)", "#f472b6", "#9d174d"}
+        };
+        String[] theme = cardThemes[index % cardThemes.length];
+
         StackPane thumb = new StackPane();
         thumb.setPrefSize(120, 120);
         thumb.setMinSize(120, 120);
         thumb.setStyle(
                 "-fx-background-color: " + (item.isChilled ? "#e0f2fe" : "#fef3c7") + ";" +
-                "-fx-background-radius: 10px;" +
-                "-fx-border-color: #DDEFE2;" +
-                "-fx-border-radius: 10px;");
+                "-fx-background-radius: 12px;" +
+                "-fx-border-color: " + theme[1] + ";" +
+                "-fx-border-width: 1.4px;" +
+                "-fx-border-radius: 12px;");
 
         Image image = loadPickupImage(item.imagePath);
         if (image != null && !image.isError()) {
             ImageView iv = new ImageView(image);
-            iv.setFitWidth(118);
-            iv.setFitHeight(118);
+            iv.setFitWidth(116);
+            iv.setFitHeight(116);
             iv.setPreserveRatio(true);
             thumb.getChildren().add(iv);
         } else {
             Label shortLbl = new Label(item.fallbackText);
-            shortLbl.setStyle("-fx-font-size: 26px; -fx-font-weight: bold; -fx-text-fill: #114e3e;");
+            shortLbl.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 26px; -fx-font-weight: bold; -fx-text-fill: " + theme[2] + ";");
             thumb.getChildren().add(shortLbl);
         }
 
         Label nameLbl = new Label(item.productName);
-        nameLbl.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #1c2b24;");
+        nameLbl.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 16.5px; -fx-font-weight: bold; -fx-text-fill: " + theme[2] + ";");
 
         Region topSpacer = new Region();
         HBox.setHgrow(topSpacer, Priority.ALWAYS);
@@ -575,52 +650,40 @@ public class ProductPickupsPage {
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         Label metaLbl = new Label(item.id + " • " + item.batchInfo);
-        metaLbl.setStyle("-fx-font-size: 12px; -fx-text-fill: #5f7067;");
+        metaLbl.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
 
         Label storagePill = new Label(item.storageTemp);
         storagePill.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-background-color: " + (item.isChilled ? "#e0f2fe" : "#fef3c7") + ";" +
                 "-fx-text-fill: " + (item.isChilled ? "#075985" : "#92400e") + ";" +
                 "-fx-font-size: 11px;" +
                 "-fx-font-weight: bold;" +
-                "-fx-padding: 3 9 3 9;" +
+                "-fx-padding: 3 10 3 10;" +
                 "-fx-background-radius: 999px;");
 
         Label fromLbl = new Label("From: " + item.farmerLocation);
-        fromLbl.setStyle("-fx-font-size: 12px; -fx-text-fill: #334139;");
+        fromLbl.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #334155;");
 
         Label toLbl = new Label("To: " + item.destinationSlot);
-        toLbl.setStyle("-fx-font-size: 12px; -fx-text-fill: #334139;");
+        toLbl.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #334155;");
 
         Label noteLbl = new Label("Handling: " + item.handlingNote);
         noteLbl.setWrapText(true);
-        noteLbl.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #5f7067;");
+        noteLbl.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
 
         Label vehicleLbl = new Label("Resource: " + item.vehicle);
-        vehicleLbl.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #114e3e;");
+        vehicleLbl.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: " + theme[2] + ";");
 
         Region footSpacer = new Region();
         HBox.setHgrow(footSpacer, Priority.ALWAYS);
 
         boolean done = "Picked Up".equalsIgnoreCase(item.status);
-        Button actionBtn = new Button(done ? "Confirmed" : "Confirm Pickup");
+        Button actionBtn = done
+                ? colorfulButton("✓  Confirmed", "linear-gradient(to right, #94a3b8, #cbd5e1)", "linear-gradient(to right, #94a3b8, #cbd5e1)", "#1e293b", "#e2e8f0")
+                : colorfulButton("✓  Confirm Pickup", "linear-gradient(to right, #059669, #10b981)", "linear-gradient(to right, #047857, #059669)", "#ffffff", "#6ee7b7");
         actionBtn.setDisable(done);
-        actionBtn.setPadding(new Insets(6, 12, 6, 12));
-        if (done) {
-            actionBtn.setStyle(
-                    "-fx-background-color: #f1f5f9;" +
-                    "-fx-text-fill: #64748b;" +
-                    "-fx-font-size: 12px;" +
-                    "-fx-font-weight: bold;" +
-                    "-fx-background-radius: 6px;");
-        } else {
-            actionBtn.setStyle(
-                    "-fx-background-color: #114e3e;" +
-                    "-fx-text-fill: white;" +
-                    "-fx-font-size: 12px;" +
-                    "-fx-font-weight: bold;" +
-                    "-fx-background-radius: 6px;" +
-                    "-fx-cursor: hand;");
+        if (!done) {
             actionBtn.setOnAction(e -> confirmPickup(item, actionBtn));
         }
 
@@ -633,13 +696,74 @@ public class ProductPickupsPage {
         HBox card = new HBox(14, thumb, details);
         card.setPadding(new Insets(16));
         card.setAlignment(Pos.TOP_LEFT);
-        card.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-border-color: #DDEFE2;" +
-                "-fx-border-width: 1.5px;" +
-                "-fx-border-radius: 12px;" +
-                "-fx-background-radius: 12px;");
+        String base =
+                "-fx-background-color: " + theme[0] + ";" +
+                "-fx-border-color: " + theme[1] + ";" +
+                "-fx-border-width: 1.6px;" +
+                "-fx-border-radius: 16px;" +
+                "-fx-background-radius: 16px;";
+        String hover =
+                "-fx-background-color: " + theme[0] + ";" +
+                "-fx-border-color: " + theme[1] + ";" +
+                "-fx-border-width: 2.3px;" +
+                "-fx-border-radius: 16px;" +
+                "-fx-background-radius: 16px;";
+        card.setStyle(base);
+        card.setEffect(softShadow(Color.rgb(15, 23, 42, 0.08)));
+        card.setOnMouseEntered(e -> { card.setStyle(hover); card.setTranslateY(-2.5); });
+        card.setOnMouseExited(e -> { card.setStyle(base); card.setTranslateY(0); });
         return card;
+    }
+
+    private Button colorfulButton(String text, String baseBg, String hoverBg, String fg, String borderColor) {
+        Button btn = new Button(text);
+        btn.setPadding(new Insets(9, 16, 9, 16));
+        String baseStyle =
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: " + baseBg + ";" +
+                "-fx-text-fill: " + fg + ";" +
+                "-fx-border-color: " + borderColor + ";" +
+                "-fx-border-width: 1.2px;" +
+                "-fx-border-radius: 10px;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-font-size: 12.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-cursor: hand;";
+        String hoverStyle =
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-background-color: " + hoverBg + ";" +
+                "-fx-text-fill: " + fg + ";" +
+                "-fx-border-color: #ffffff;" +
+                "-fx-border-width: 1.4px;" +
+                "-fx-border-radius: 10px;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-font-size: 12.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-cursor: hand;";
+        btn.setStyle(baseStyle);
+        btn.setEffect(softShadow(Color.rgb(15, 23, 42, 0.14)));
+
+        btn.setOnMouseEntered(e -> {
+            if (!btn.isDisabled()) {
+                btn.setStyle(hoverStyle);
+                btn.setScaleX(1.03);
+                btn.setScaleY(1.03);
+            }
+        });
+        btn.setOnMouseExited(e -> {
+            btn.setStyle(baseStyle);
+            btn.setScaleX(1.0);
+            btn.setScaleY(1.0);
+        });
+        return btn;
+    }
+
+    private DropShadow softShadow(Color color) {
+        DropShadow shadow = new DropShadow();
+        shadow.setRadius(12);
+        shadow.setOffsetY(4);
+        shadow.setColor(color);
+        return shadow;
     }
 
     private Image loadPickupImage(String path) {
@@ -662,28 +786,36 @@ public class ProductPickupsPage {
     }
 
     private Label makeStatusBadge(String status) {
-        String bg = "#f1f5f9";
-        String fg = "#334155";
+        String bg = "#e0e7ff";
+        String fg = "#3730a3";
+        String border = "#a5b4fc";
 
         if ("Awaiting Pickup".equals(status)) {
             bg = "#fef3c7";
             fg = "#92400e";
+            border = "#fcd34d";
         } else if ("Assigned".equals(status)) {
             bg = "#e0f2fe";
             fg = "#075985";
+            border = "#7dd3fc";
         } else if ("Picked Up".equals(status)) {
             bg = "#dcfce7";
             fg = "#166534";
+            border = "#86efac";
         }
 
         Label badge = new Label(status);
         badge.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-background-color: " + bg + ";" +
                 "-fx-text-fill: " + fg + ";" +
+                "-fx-border-color: " + border + ";" +
+                "-fx-border-width: 1.2px;" +
                 "-fx-font-size: 11px;" +
                 "-fx-font-weight: bold;" +
-                "-fx-padding: 4 10 4 10;" +
-                "-fx-background-radius: 999px;");
+                "-fx-padding: 4 11 4 11;" +
+                "-fx-background-radius: 999px;" +
+                "-fx-border-radius: 999px;");
         return badge;
     }
 

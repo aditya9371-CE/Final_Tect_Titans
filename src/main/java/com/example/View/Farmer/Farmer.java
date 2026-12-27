@@ -1,5 +1,6 @@
 package com.example.View.Farmer;
 
+import com.example.Controller.AuthController;
 import com.example.Controller.FirestoreProductService;
 import com.example.View.Customer.BrowseProducts;
 import com.example.View.HomePage;
@@ -13,9 +14,14 @@ import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.effect.DropShadow;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
@@ -25,8 +31,11 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
+import java.io.File;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -58,16 +67,68 @@ public class Farmer extends Application {
     private Label totalOrdersVal;
     private Label totalEarningsVal;
     private Label syncStatusLabel;
+    private Label dashboardWelcomeLabel;
     private VBox activityFeedBox;
     private VBox ordersBox;
     private VBox activityCard;
     private VBox ordersCard;
+
+    private static ImageView activeProfileImageView;
+    private static Label activeProfileIconLabel;
+    private static Label activeProfileNameLabel;
+    private static Label activeDashboardWelcomeLabel;
+    private static String savedProfilePhotoUri;
+    private static String savedProfileName;
 
     private final List<ActivityEntry> activityLog = new ArrayList<>();
     private final List<LiveOrder> liveOrders = new ArrayList<>();
     private boolean listenersAttached = false;
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("hh:mm:ss a");
+
+    public static void setProfilePhoto(String photoUri) {
+        savedProfilePhotoUri = normalizePhotoUri(photoUri);
+        runOnFx(Farmer::applySavedProfileIdentity);
+    }
+
+    public static void setProfileName(String name) {
+        savedProfileName = (name == null || name.isBlank()) ? null : name.trim();
+        runOnFx(Farmer::applySavedProfileIdentity);
+    }
+
+    public static void refreshProfileIdentity() {
+        runOnFx(Farmer::applySavedProfileIdentity);
+    }
+
+    public static String getProfilePhoto() {
+        return savedProfilePhotoUri;
+    }
+
+    public static String getProfileName() {
+        if (savedProfileName != null && !savedProfileName.isBlank()) {
+            return savedProfileName;
+        }
+        String sessionName = AuthController.Session.getName();
+        return (sessionName != null && !sessionName.isBlank()) ? sessionName.trim() : "Farmer Profile";
+    }
+
+    private static String normalizePhotoUri(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String s = raw.trim();
+        if (s.startsWith("file:") || s.startsWith("http://") || s.startsWith("https://") || s.startsWith("jar:")) {
+            return s;
+        }
+        File f = new File(s);
+        return f.exists() ? f.toURI().toString() : s;
+    }
+
+    private static void runOnFx(Runnable action) {
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+        } else {
+            Platform.runLater(action);
+        }
+    }
 
     @Override
     public void start(Stage primaryStage) {
@@ -90,11 +151,15 @@ public class Farmer extends Application {
         primaryStage.setScene(scene);
         primaryStage.show();
 
+        applySavedProfileIdentity();
         syncFromFirestore();
     }
 
-    // Lets the chatbot switch pages exactly like a sidebar click
     private void openPage(String pageName) {
+        if ("Profile".equalsIgnoreCase(pageName)) {
+            openFarmerProfilePage();
+            return;
+        }
         for (javafx.scene.Node node : ((VBox) root.getLeft()).getChildren()) {
             if (node instanceof Button button && button.getText().endsWith("  " + pageName)) {
                 button.fire();
@@ -103,7 +168,14 @@ public class Farmer extends Application {
         }
     }
 
-    // Farm figures for the chatbot (called on a background thread)
+    private void openFarmerProfilePage() {
+        if (selectedButton != null) {
+            selectedButton.setStyle(navIdleStyle());
+            selectedButton = null;
+        }
+        root.setCenter(new FarmerProfile().getContent());
+    }
+
     private String farmSnapshot() {
         Map<String, AddProduct.Product> all = new LinkedHashMap<>();
         try {
@@ -111,7 +183,6 @@ public class Farmer extends Application {
                 all.put(productKey(p), p);
             }
         } catch (Exception ignored) {
-            // offline: use local products only
         }
         for (AddProduct.Product p : new ArrayList<>(AddProduct.getProducts())) {
             all.put(productKey(p), p);
@@ -283,40 +354,58 @@ public class Farmer extends Application {
         return (val == (long) val) ? String.format("%,d", (long) val) : String.format("%,.2f", val);
     }
 
-    // ================= SIDEBAR (WITH PROFILE, LIGHT GOLD ACCENTS) =================
+    // ================= SIDEBAR (LEFT CIRCULAR PROFILE PHOTO + NAME) =================
 
     private VBox createSideNav() {
-        Label logoBadge = new Label("🐄");
-        logoBadge.setAlignment(Pos.CENTER);
-        logoBadge.setPrefSize(48, 48);
-        logoBadge.setStyle(
-                "-fx-font-size: 24px;" +
-                "-fx-background-color: rgba(227, 203, 152, 0.20);" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.4;" +
-                "-fx-border-radius: 14;" +
-                "-fx-background-radius: 14;"
+        StackPane profileAvatar = createInstagramProfileAvatar();
+
+        activeProfileNameLabel = new Label(getProfileName());
+        activeProfileNameLabel.setWrapText(true);
+        activeProfileNameLabel.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 16.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: #ffffff;"
         );
 
-        Label heading = new Label("My Dairy Farm");
-        heading.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #ffffff;");
+        Label roleTag = new Label("PROFILE");
+        roleTag.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 10.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + CHAMPAGNE_TEXT + ";" +
+                "-fx-letter-spacing: 1.4px;"
+        );
 
-        Label subtitle = new Label("FARMER PORTAL");
-        subtitle.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-text-fill: " + CHAMPAGNE_TEXT + "; -fx-font-size: 11px; -fx-font-weight: bold; -fx-letter-spacing: 1.6px;");
+        VBox nameBox = new VBox(2, activeProfileNameLabel, roleTag);
+        nameBox.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(nameBox, Priority.ALWAYS);
 
-        HBox brand = new HBox(12, logoBadge, new VBox(2, heading, subtitle));
-        brand.setAlignment(Pos.CENTER_LEFT);
-        brand.setPadding(new Insets(0, 0, 14, 2));
+        HBox profileHeader = new HBox(12, profileAvatar, nameBox);
+        profileHeader.setAlignment(Pos.CENTER_LEFT);
+        profileHeader.setPadding(new Insets(8, 10, 10, 10));
+        profileHeader.setStyle(
+                "-fx-background-color: linear-gradient(to right, rgba(227, 203, 152, 0.18), rgba(255, 255, 255, 0.05));" +
+                "-fx-background-radius: 16;" +
+                "-fx-border-color: " + LIGHT_GOLD + ";" +
+                "-fx-border-width: 1.2;" +
+                "-fx-border-radius: 16;" +
+                "-fx-cursor: hand;"
+        );
+        profileHeader.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY) {
+                openFarmerProfilePage();
+            }
+        });
 
         Region divider = new Region();
         divider.setPrefHeight(1.2);
         divider.setStyle("-fx-background-color: linear-gradient(to right, rgba(227,203,152,0.6), rgba(227,203,152,0.08));");
 
         Label menuHeading = new Label("MAIN MENU");
-        menuHeading.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-text-fill: rgba(249, 236, 205, 0.72); -fx-font-size: 11.5px; -fx-font-weight: bold; -fx-padding: 10 0 4 10;");
+        menuHeading.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-text-fill: rgba(249, 236, 205, 0.72); -fx-font-size: 11.5px; -fx-font-weight: bold; -fx-padding: 8 0 4 10;");
 
         Button dashboard = navButton("▦", "Dashboard");
-        Button profile = navButton("👤", "Profile");
         Button guide = navButton("🎬", "Milk Guide");
         Button milk = navButton("🥛", "Milk Production");
         Button product = navButton("📦", "My Product");
@@ -339,9 +428,9 @@ public class Farmer extends Application {
         logout.setOnMouseExited(e -> logout.setStyle(logoutBase));
         logout.setOnAction(e -> confirmLogout());
 
-        VBox sideNav = new VBox(9, brand, divider, menuHeading, dashboard, profile, guide, milk, product, addProduct, order, earning, spacer, logout);
-        sideNav.setPadding(new Insets(24, 16, 20, 16));
-        sideNav.setPrefWidth(265);
+        VBox sideNav = new VBox(9, profileHeader, divider, menuHeading, dashboard, guide, milk, product, addProduct, order, earning, spacer, logout);
+        sideNav.setPadding(new Insets(20, 16, 20, 16));
+        sideNav.setPrefWidth(275);
         sideNav.setStyle(
                 "-fx-background-color: linear-gradient(to bottom, " + SIDEBAR_TOP + ", " + SIDEBAR_BOT + ");" +
                 "-fx-border-color: transparent " + LIGHT_GOLD + " transparent transparent;" +
@@ -350,7 +439,140 @@ public class Farmer extends Application {
         );
 
         selectButton(dashboard);
+        applySavedProfileIdentity();
         return sideNav;
+    }
+
+    private StackPane createInstagramProfileAvatar() {
+        double size = 56;
+        double photoDiameter = size - 6.8;
+        double photoRadius = photoDiameter / 2.0;
+
+        Circle ring = new Circle(size / 2.0);
+        ring.setFill(Color.TRANSPARENT);
+        ring.setStroke(Color.web("#f7b733"));
+        ring.setStrokeWidth(2.8);
+
+        Circle innerBg = new Circle(photoRadius);
+        innerBg.setFill(Color.web("#1c5d45"));
+
+        activeProfileIconLabel = new Label("◉");
+        activeProfileIconLabel.setStyle(
+                "-fx-font-size: 22px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: #fff3d6;"
+        );
+
+        activeProfileImageView = new ImageView();
+        activeProfileImageView.setFitWidth(photoDiameter);
+        activeProfileImageView.setFitHeight(photoDiameter);
+        activeProfileImageView.setPreserveRatio(false);
+        activeProfileImageView.setSmooth(true);
+        activeProfileImageView.setVisible(false);
+
+        StackPane photoClipPane = new StackPane(activeProfileImageView);
+        photoClipPane.setPrefSize(photoDiameter, photoDiameter);
+        photoClipPane.setMinSize(photoDiameter, photoDiameter);
+        photoClipPane.setMaxSize(photoDiameter, photoDiameter);
+        Circle clipCircle = new Circle(photoRadius, photoRadius, photoRadius);
+        photoClipPane.setClip(clipCircle);
+
+        Label plusBadge = new Label("+");
+        plusBadge.setAlignment(Pos.CENTER);
+        plusBadge.setPrefSize(17, 17);
+        plusBadge.setStyle(
+                "-fx-background-color: linear-gradient(to bottom right, #f58529, #dd2a7b);" +
+                "-fx-text-fill: white;" +
+                "-fx-font-size: 11px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-background-radius: 999;" +
+                "-fx-border-color: #113d2d;" +
+                "-fx-border-width: 1.5;" +
+                "-fx-border-radius: 999;"
+        );
+        StackPane.setAlignment(plusBadge, Pos.BOTTOM_RIGHT);
+
+        StackPane avatar = new StackPane(ring, innerBg, activeProfileIconLabel, photoClipPane, plusBadge);
+        avatar.setPrefSize(size, size);
+        avatar.setMinSize(size, size);
+        avatar.setMaxSize(size, size);
+        avatar.setStyle("-fx-cursor: hand;");
+        avatar.setEffect(hoverGoldShadow());
+
+        ContextMenu menu = new ContextMenu();
+        MenuItem openItem = new MenuItem("Open Profile");
+        openItem.setOnAction(ev -> openFarmerProfilePage());
+        MenuItem uploadItem = new MenuItem("Upload Profile Photo");
+        uploadItem.setOnAction(ev -> chooseProfilePhoto());
+        MenuItem removeItem = new MenuItem("Remove Photo");
+        removeItem.setOnAction(ev -> clearProfilePhoto());
+        menu.getItems().addAll(openItem, uploadItem, removeItem);
+
+        avatar.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.SECONDARY) {
+                menu.show(avatar, e.getScreenX(), e.getScreenY());
+            } else {
+                openFarmerProfilePage();
+            }
+            e.consume();
+        });
+        avatar.setOnMouseEntered(e -> {
+            avatar.setScaleX(1.07);
+            avatar.setScaleY(1.07);
+            ring.setStroke(Color.web("#e96443"));
+        });
+        avatar.setOnMouseExited(e -> {
+            avatar.setScaleX(1.0);
+            avatar.setScaleY(1.0);
+            ring.setStroke(Color.web("#f7b733"));
+        });
+
+        return avatar;
+    }
+
+    private void chooseProfilePhoto() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Choose Profile Photo");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("Images", "*.png", "*.jpg", "*.jpeg")
+        );
+        File file = chooser.showOpenDialog(primaryStage);
+        if (file != null) {
+            setProfilePhoto(file.toURI().toString());
+        }
+    }
+
+    private void clearProfilePhoto() {
+        setProfilePhoto(null);
+    }
+
+    private static void applySavedProfileIdentity() {
+        String name = getProfileName();
+        if (activeProfileNameLabel != null) {
+            activeProfileNameLabel.setText(name);
+        }
+        if (activeDashboardWelcomeLabel != null) {
+            activeDashboardWelcomeLabel.setText("Good Morning, " + name + "! 👋");
+        }
+        if (activeProfileImageView == null || activeProfileIconLabel == null) {
+            return;
+        }
+        if (savedProfilePhotoUri != null && !savedProfilePhotoUri.isBlank()) {
+            Image img = new Image(savedProfilePhotoUri, true);
+            activeProfileImageView.setImage(img);
+            activeProfileImageView.setVisible(true);
+            activeProfileIconLabel.setVisible(false);
+            img.errorProperty().addListener((obs, oldV, isErr) -> {
+                if (Boolean.TRUE.equals(isErr)) {
+                    activeProfileImageView.setVisible(false);
+                    activeProfileIconLabel.setVisible(true);
+                }
+            });
+        } else {
+            activeProfileImageView.setImage(null);
+            activeProfileImageView.setVisible(false);
+            activeProfileIconLabel.setVisible(true);
+        }
     }
 
     private String navIdleStyle() {
@@ -461,7 +683,7 @@ public class Farmer extends Application {
         page.setPadding(new Insets(28, 32, 32, 32));
         page.setStyle("-fx-background-color: " + DASHBOARD_BG + "; -fx-font-family: " + FONT_FAMILY + ";");
 
-        Label badge = new Label("✦  MY DAIRY FARM  •  FARMER DASHBOARD");
+        Label badge = new Label("✦  FARMER DASHBOARD");
         badge.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-background-color: #f8ecd2;" +
@@ -474,13 +696,14 @@ public class Farmer extends Application {
                 "-fx-border-radius: 20;"
         );
 
-        Label welcome = new Label("Good Morning, Farmer! 👋");
-        welcome.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: #123c2b;");
+        dashboardWelcomeLabel = new Label("Good Morning, " + getProfileName() + "! 👋");
+        dashboardWelcomeLabel.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: #123c2b;");
+        activeDashboardWelcomeLabel = dashboardWelcomeLabel;
 
         Label tagline = new Label("Manage your fresh dairy products, live stock, and customer orders effortlessly.");
         tagline.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 14.5px; -fx-font-weight: bold; -fx-text-fill: #3d5c4e;");
 
-        VBox heroLeft = new VBox(8, badge, welcome, tagline);
+        VBox heroLeft = new VBox(8, badge, dashboardWelcomeLabel, tagline);
 
         syncStatusLabel = new Label("●  Waiting for Firestore sync...");
         syncStatusLabel.setStyle(
@@ -496,29 +719,10 @@ public class Farmer extends Application {
                 "-fx-border-radius: 22;"
         );
 
-        Button profileBtn = new Button("👤  Profile");
-        profileBtn.setStyle(
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: #113d2d;" +
-                "-fx-text-fill: " + CHAMPAGNE_TEXT + ";" +
-                "-fx-font-size: 13px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 10 18;" +
-                "-fx-background-radius: 22;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.4;" +
-                "-fx-border-radius: 22;" +
-                "-fx-cursor: hand;"
-        );
-        profileBtn.setOnAction(e -> openPage("Profile"));
-
-        HBox heroRight = new HBox(10, syncStatusLabel, profileBtn);
-        heroRight.setAlignment(Pos.CENTER_RIGHT);
-
         Region heroSpacer = new Region();
         HBox.setHgrow(heroSpacer, Priority.ALWAYS);
 
-        HBox heroBanner = new HBox(18, heroLeft, heroSpacer, heroRight);
+        HBox heroBanner = new HBox(18, heroLeft, heroSpacer, syncStatusLabel);
         heroBanner.setAlignment(Pos.CENTER_LEFT);
         heroBanner.setPadding(new Insets(26, 32, 26, 32));
         heroBanner.setStyle(

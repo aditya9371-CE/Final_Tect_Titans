@@ -3,35 +3,47 @@ package com.example.View.Admin;
 import com.example.Controller.AuthController;
 import com.example.Controller.FirestoreProductService;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.effect.DropShadow;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.io.File;
 
 public class Admin extends Application {
 
     private final BorderPane root = new BorderPane();
     private final FirestoreProductService firestoreService = new FirestoreProductService();
 
-    // Luxury Organic Golden-Sage + Light Gold Design System
+    // Theme background preserved; cards & panels use non-gold vibrant accents
     private static final String FONT_FAMILY = "'Poppins', 'Segoe UI', 'Arial', sans-serif";
     private static final String SIDEBAR_TOP = "#113d2d";
     private static final String SIDEBAR_BOT = "#19523c";
-    private static final String LIGHT_GOLD = "#e3cb98";
-    private static final String LIGHT_GOLD_GLOW = "#edd8aa";
-    private static final String CHAMPAGNE_TEXT = "#f9eccd";
     private static final String PAGE_BG = "linear-gradient(to bottom right, #dcebe2, #e7f0ea, #eee6d5)";
     private static final String FOREST_DARK = "#103828";
     private static final String TEXT_DARK = "#142e22";
     private static final String TEXT_MUTED = "#4e665a";
 
+    private static final String BORDER_MINT = "#34d399";
+    private static final String BORDER_BLUE = "#60a5fa";
+    private static final String BORDER_VIOLET = "#a78bfa";
+    private static final String BORDER_ROSE = "#f472b6";
+
+    private static Admin activeInstance;
+    private Stage primaryStage;
     private Button selectedButton;
 
     private VBox productsCard;
@@ -45,10 +57,65 @@ public class Admin extends Application {
     private Label totalOrdersValue;
     private Label totalRevenueValue;
     private Label syncStatusLabel;
+    private Label welcomeLabel;
     private VBox activityBox;
+
+    private ImageView profileImageView;
+    private Label profileIconLabel;
+    private Label profileNameLabel;
+
+    private static String savedProfilePhotoUri;
+    private static String savedProfileName;
+
+    public static void setProfilePhoto(String photoUri) {
+        savedProfilePhotoUri = normalizePhotoUri(photoUri);
+        runOnFx(() -> {
+            if (activeInstance != null) {
+                activeInstance.applyProfileIdentity();
+            }
+        });
+    }
+
+    public static void setProfileName(String name) {
+        savedProfileName = (name == null || name.isBlank()) ? null : name.trim();
+        runOnFx(() -> {
+            if (activeInstance != null) {
+                activeInstance.applyProfileIdentity();
+            }
+        });
+    }
+
+    public static String getProfileName() {
+        if (savedProfileName != null && !savedProfileName.isBlank()) {
+            return savedProfileName;
+        }
+        String sessionName = AuthController.Session.getName();
+        return (sessionName != null && !sessionName.isBlank()) ? sessionName.trim() : "Admin";
+    }
+
+    private static String normalizePhotoUri(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String s = raw.trim();
+        if (s.startsWith("file:") || s.startsWith("http://") || s.startsWith("https://") || s.startsWith("jar:")) {
+            return s;
+        }
+        File f = new File(s);
+        return f.exists() ? f.toURI().toString() : s;
+    }
+
+    private static void runOnFx(Runnable action) {
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+        } else {
+            Platform.runLater(action);
+        }
+    }
 
     @Override
     public void start(Stage stage) {
+        this.primaryStage = stage;
+        activeInstance = this;
+
         root.setLeft(createSidebar(stage));
         root.setCenter(createDashboard());
         root.setStyle("-fx-background-color: " + PAGE_BG + "; -fx-font-family: " + FONT_FAMILY + ";");
@@ -59,53 +126,61 @@ public class Admin extends Application {
         stage.setScene(scene);
         stage.setMaximized(true);
         stage.show();
+        applyProfileIdentity();
+    }
+
+    private void openAdminProfilePage() {
+        if (selectedButton != null) {
+            selectedButton.setStyle(navIdleStyle());
+            selectedButton = null;
+        }
+        root.setCenter(new AdminProfile().getContent());
     }
 
     private VBox createSidebar(Stage stage) {
         VBox sidebar = new VBox(10);
         sidebar.setPadding(new Insets(24, 16, 20, 16));
-        sidebar.setPrefWidth(265);
+        sidebar.setPrefWidth(268);
         sidebar.setStyle(
                 "-fx-background-color: linear-gradient(to bottom, " + SIDEBAR_TOP + ", " + SIDEBAR_BOT + ");" +
-                "-fx-border-color: transparent " + LIGHT_GOLD + " transparent transparent;" +
-                "-fx-border-width: 0 1.8 0 0;" +
+                "-fx-border-color: transparent " + BORDER_MINT + " transparent transparent;" +
+                "-fx-border-width: 0 1.6 0 0;" +
                 "-fx-font-family: " + FONT_FAMILY + ";"
         );
 
-        Label logoBadge = new Label("🐄");
-        logoBadge.setAlignment(Pos.CENTER);
-        logoBadge.setPrefSize(46, 46);
-        logoBadge.setStyle(
-                "-fx-font-size: 22px;" +
-                "-fx-background-color: rgba(227, 203, 152, 0.20);" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.4;" +
-                "-fx-border-radius: 13;" +
-                "-fx-background-radius: 13;"
+        StackPane profileAvatar = createProfileCircleAvatar();
+
+        profileNameLabel = new Label(getProfileName());
+        profileNameLabel.setWrapText(true);
+        profileNameLabel.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 16.5px; -fx-font-weight: bold; -fx-text-fill: #ffffff;");
+
+        VBox nameBox = new VBox(profileNameLabel);
+        nameBox.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(nameBox, Priority.ALWAYS);
+
+        HBox profileHeader = new HBox(12, profileAvatar, nameBox);
+        profileHeader.setAlignment(Pos.CENTER_LEFT);
+        profileHeader.setPadding(new Insets(10, 12, 10, 12));
+        profileHeader.setStyle(
+                "-fx-background-color: rgba(255, 255, 255, 0.10);" +
+                "-fx-border-color: " + BORDER_MINT + ";" +
+                "-fx-border-width: 1.2;" +
+                "-fx-border-radius: 14;" +
+                "-fx-background-radius: 14;" +
+                "-fx-cursor: hand;"
         );
-
-        Label logo = new Label("MY DAIRY FARM");
-        logo.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: #ffffff;");
-
-        String sessionEmail = AuthController.Session.getEmail();
-        String adminSub = (sessionEmail != null && !sessionEmail.isBlank())
-                ? "ADMIN • " + sessionEmail
-                : "ADMIN PANEL";
-
-        Label adminLabel = new Label(adminSub);
-        adminLabel.setWrapText(true);
-        adminLabel.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + CHAMPAGNE_TEXT + ";");
-
-        HBox logoBox = new HBox(12, logoBadge, new VBox(2, logo, adminLabel));
-        logoBox.setAlignment(Pos.CENTER_LEFT);
-        logoBox.setPadding(new Insets(0, 0, 8, 2));
+        profileHeader.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY) {
+                openAdminProfilePage();
+            }
+        });
 
         Region divider = new Region();
         divider.setPrefHeight(1.2);
-        divider.setStyle("-fx-background-color: linear-gradient(to right, rgba(227,203,152,0.65), rgba(227,203,152,0.08));");
+        divider.setStyle("-fx-background-color: linear-gradient(to right, rgba(52,211,153,0.7), rgba(96,165,250,0.15));");
 
         Label menuHeading = new Label("ADMIN MENU");
-        menuHeading.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-text-fill: rgba(249, 236, 205, 0.75); -fx-font-size: 11px; -fx-font-weight: bold; -fx-padding: 8 0 2 10; -fx-letter-spacing: 1px;");
+        menuHeading.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-text-fill: #bae6fd; -fx-font-size: 11px; -fx-font-weight: bold; -fx-padding: 8 0 2 10; -fx-letter-spacing: 1px;");
 
         Button dashboard = createNavButton("▦", "Dashboard");
         Button products = createNavButton("📦", "Manage Products");
@@ -113,7 +188,6 @@ public class Admin extends Application {
         Button orders = createNavButton("🛒", "Manage Orders");
         Button payments = createNavButton("💳", "Manage Payments");
         Button reports = createNavButton("📊", "Reports");
-        Button profile = createNavButton("👤", "Admin Profile");
 
         dashboard.setOnAction(e -> {
             setActive(dashboard);
@@ -145,11 +219,6 @@ public class Admin extends Application {
             root.setCenter(new Reports().getContent());
         });
 
-        profile.setOnAction(e -> {
-            setActive(profile);
-            root.setCenter(new AdminProfile().getContent());
-        });
-
         Button logout = createNavButton("⎋", "Logout");
         logout.setMaxWidth(Double.MAX_VALUE);
         logout.setMinHeight(46);
@@ -157,43 +226,30 @@ public class Admin extends Application {
         logout.setPadding(new Insets(10, 16, 10, 16));
         String logoutBase =
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: linear-gradient(to right, rgba(185, 52, 42, 0.42), rgba(140, 34, 28, 0.48));" +
-                "-fx-text-fill: #fff1ef;" +
+                "-fx-background-color: linear-gradient(to right, #e11d48, #be123c);" +
+                "-fx-text-fill: #ffffff;" +
                 "-fx-font-size: 14px;" +
                 "-fx-font-weight: bold;" +
                 "-fx-background-radius: 12;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
+                "-fx-border-color: #fda4af;" +
                 "-fx-border-width: 1.2;" +
                 "-fx-border-radius: 12;" +
                 "-fx-cursor: hand;";
         String logoutHover =
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: linear-gradient(to right, #c0392b, #96281b);" +
+                "-fx-background-color: linear-gradient(to right, #be123c, #9f1239);" +
                 "-fx-text-fill: #ffffff;" +
                 "-fx-font-size: 14px;" +
                 "-fx-font-weight: bold;" +
                 "-fx-background-radius: 12;" +
-                "-fx-border-color: " + LIGHT_GOLD_GLOW + ";" +
-                "-fx-border-width: 1.6;" +
-                "-fx-border-radius: 12;" +
-                "-fx-cursor: hand;";
-        String logoutPress =
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: #7b241c;" +
-                "-fx-text-fill: #f9eccd;" +
-                "-fx-font-size: 14px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-background-radius: 12;" +
                 "-fx-border-color: #ffffff;" +
-                "-fx-border-width: 1.8;" +
+                "-fx-border-width: 1.6;" +
                 "-fx-border-radius: 12;" +
                 "-fx-cursor: hand;";
 
         logout.setStyle(logoutBase);
         logout.setOnMouseEntered(e -> logout.setStyle(logoutHover));
         logout.setOnMouseExited(e -> logout.setStyle(logoutBase));
-        logout.setOnMousePressed(e -> logout.setStyle(logoutPress));
-        logout.setOnMouseReleased(e -> logout.setStyle(logout.isHover() ? logoutHover : logoutBase));
 
         logout.setOnAction(e -> {
             Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
@@ -213,7 +269,7 @@ public class Admin extends Application {
         VBox.setVgrow(spacer, Priority.ALWAYS);
 
         sidebar.getChildren().addAll(
-                logoBox,
+                profileHeader,
                 divider,
                 menuHeading,
                 dashboard,
@@ -222,13 +278,134 @@ public class Admin extends Application {
                 orders,
                 payments,
                 reports,
-                profile,
                 spacer,
                 logout
         );
 
         setActive(dashboard);
+        applyProfileIdentity();
         return sidebar;
+    }
+
+    private StackPane createProfileCircleAvatar() {
+        double size = 54;
+        double photoDiameter = size - 6.4;
+        double photoRadius = photoDiameter / 2.0;
+
+        Circle ring = new Circle(size / 2.0);
+        ring.setFill(Color.TRANSPARENT);
+        ring.setStroke(Color.web("#38bdf8"));
+        ring.setStrokeWidth(2.6);
+
+        Circle innerBg = new Circle(photoRadius);
+        innerBg.setFill(Color.web("#0f766e"));
+
+        profileIconLabel = new Label("◉");
+        profileIconLabel.setStyle("-fx-font-size: 21px; -fx-font-weight: bold; -fx-text-fill: #ffffff;");
+
+        profileImageView = new ImageView();
+        profileImageView.setFitWidth(photoDiameter);
+        profileImageView.setFitHeight(photoDiameter);
+        profileImageView.setPreserveRatio(false);
+        profileImageView.setSmooth(true);
+        profileImageView.setVisible(false);
+
+        StackPane photoClipPane = new StackPane(profileImageView);
+        photoClipPane.setPrefSize(photoDiameter, photoDiameter);
+        photoClipPane.setMinSize(photoDiameter, photoDiameter);
+        photoClipPane.setMaxSize(photoDiameter, photoDiameter);
+        photoClipPane.setClip(new Circle(photoRadius, photoRadius, photoRadius));
+
+        Label plusBadge = new Label("+");
+        plusBadge.setAlignment(Pos.CENTER);
+        plusBadge.setPrefSize(17, 17);
+        plusBadge.setStyle(
+                "-fx-background-color: linear-gradient(to bottom right, #0284c7, #6366f1);" +
+                "-fx-text-fill: #ffffff; -fx-font-size: 11px; -fx-font-weight: bold;" +
+                "-fx-background-radius: 999; -fx-border-color: " + SIDEBAR_TOP + "; -fx-border-width: 1.5; -fx-border-radius: 999;"
+        );
+        StackPane.setAlignment(plusBadge, Pos.BOTTOM_RIGHT);
+
+        StackPane avatar = new StackPane(ring, innerBg, profileIconLabel, photoClipPane, plusBadge);
+        avatar.setPrefSize(size, size);
+        avatar.setMinSize(size, size);
+        avatar.setMaxSize(size, size);
+        avatar.setStyle("-fx-cursor: hand;");
+        avatar.setEffect(softShadow(Color.rgb(56, 189, 248, 0.35)));
+
+        ContextMenu menu = new ContextMenu();
+        MenuItem openItem = new MenuItem("Open Profile");
+        openItem.setOnAction(ev -> openAdminProfilePage());
+        MenuItem uploadItem = new MenuItem("Upload Profile Photo");
+        uploadItem.setOnAction(ev -> chooseProfilePhoto());
+        MenuItem removeItem = new MenuItem("Remove Photo");
+        removeItem.setOnAction(ev -> setProfilePhoto(null));
+        menu.getItems().addAll(openItem, uploadItem, removeItem);
+
+        avatar.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.SECONDARY) {
+                menu.show(avatar, e.getScreenX(), e.getScreenY());
+            } else {
+                openAdminProfilePage();
+            }
+            e.consume();
+        });
+        avatar.setOnMouseEntered(e -> {
+            avatar.setScaleX(1.07);
+            avatar.setScaleY(1.07);
+            ring.setStroke(Color.web("#a78bfa"));
+        });
+        avatar.setOnMouseExited(e -> {
+            avatar.setScaleX(1.0);
+            avatar.setScaleY(1.0);
+            ring.setStroke(Color.web("#38bdf8"));
+        });
+
+        return avatar;
+    }
+
+    private void chooseProfilePhoto() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Choose Admin Profile Photo");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("Images", "*.png", "*.jpg", "*.jpeg", "*.webp")
+        );
+        File file = chooser.showOpenDialog(primaryStage);
+        if (file != null) {
+            setProfilePhoto(file.toURI().toString());
+        }
+    }
+
+    private void applyProfileIdentity() {
+        String name = getProfileName();
+        if (profileNameLabel != null) {
+            profileNameLabel.setText(name);
+        }
+        if (welcomeLabel != null) {
+            welcomeLabel.setText("Welcome back, " + name + "! Live Firestore overview.");
+        }
+        if (profileImageView == null || profileIconLabel == null) {
+            return;
+        }
+        if (savedProfilePhotoUri != null && !savedProfilePhotoUri.isBlank()) {
+            String uri = savedProfilePhotoUri.startsWith("http")
+                    ? savedProfilePhotoUri + (savedProfilePhotoUri.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis()
+                    : savedProfilePhotoUri;
+            Image img = new Image(uri, true);
+            profileImageView.setImage(img);
+            profileImageView.setVisible(true);
+            profileIconLabel.setVisible(false);
+            img.errorProperty().addListener((obs, oldV, isErr) -> {
+                if (Boolean.TRUE.equals(isErr)) {
+                    profileImageView.setVisible(false);
+                    profileIconLabel.setVisible(true);
+                }
+            });
+        } else {
+            profileImageView.setImage(null);
+            profileImageView.setVisible(false);
+            profileIconLabel.setVisible(true);
+        }
     }
 
     private String navIdleStyle() {
@@ -237,24 +414,24 @@ public class Admin extends Application {
 
     private String navHoverStyle() {
         return "-fx-font-family: " + FONT_FAMILY + ";" +
-               "-fx-background-color: rgba(227, 203, 152, 0.14);" +
-               "-fx-text-fill: " + CHAMPAGNE_TEXT + ";" +
+               "-fx-background-color: rgba(110, 231, 183, 0.16);" +
+               "-fx-text-fill: #ffffff;" +
                "-fx-font-size: 14.5px;" +
                "-fx-font-weight: bold;" +
                "-fx-background-radius: 12;" +
-               "-fx-border-color: rgba(227, 203, 152, 0.35);" +
+               "-fx-border-color: " + BORDER_MINT + ";" +
                "-fx-border-radius: 12;" +
                "-fx-cursor: hand;";
     }
 
     private String navActiveStyle() {
         return "-fx-font-family: " + FONT_FAMILY + ";" +
-               "-fx-background-color: linear-gradient(to right, rgba(237, 216, 170, 0.28), rgba(227, 203, 152, 0.12));" +
-               "-fx-text-fill: " + CHAMPAGNE_TEXT + ";" +
+               "-fx-background-color: linear-gradient(to right, rgba(16,185,129,0.42), rgba(59,130,246,0.28));" +
+               "-fx-text-fill: #ffffff;" +
                "-fx-font-size: 14.5px;" +
                "-fx-font-weight: bold;" +
                "-fx-background-radius: 12;" +
-               "-fx-border-color: " + LIGHT_GOLD + ";" +
+               "-fx-border-color: " + BORDER_MINT + ";" +
                "-fx-border-width: 1.4;" +
                "-fx-border-radius: 12;" +
                "-fx-cursor: hand;";
@@ -295,35 +472,30 @@ public class Admin extends Application {
         page.setPadding(new Insets(28, 32, 36, 32));
         page.setStyle("-fx-background-color: " + PAGE_BG + "; -fx-font-family: " + FONT_FAMILY + ";");
 
-        // 1. Soft Colorful Golden-Sage Hero Header
+        // 1. Hero Header (No gold)
         Label eyebrow = new Label("✦  MY DAIRY FARM  •  ADMIN CONTROL CENTER");
         eyebrow.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: #fff6df;" +
-                "-fx-text-fill: #7d5514;" +
+                "-fx-background-color: #dbeafe;" +
+                "-fx-text-fill: #1d4ed8;" +
                 "-fx-font-size: 11.5px;" +
                 "-fx-font-weight: bold;" +
                 "-fx-padding: 5 14;" +
                 "-fx-background-radius: 20;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
+                "-fx-border-color: #93c5fd;" +
                 "-fx-border-radius: 20;"
         );
 
         Label heading = new Label("Admin Dashboard");
         heading.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
 
-        String adminName = AuthController.Session.getName();
-        String welcomeText = (adminName != null && !adminName.isBlank())
-                ? "Welcome back, " + adminName + "! Live Firestore overview."
-                : "Welcome back, Admin! Live Firestore overview.";
-
-        Label welcome = new Label(welcomeText);
-        welcome.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 14.5px; -fx-font-weight: bold; -fx-text-fill: #2e4d3f;");
+        welcomeLabel = new Label("Welcome back, " + getProfileName() + "! Live Firestore overview.");
+        welcomeLabel.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 14.5px; -fx-font-weight: bold; -fx-text-fill: #2e4d3f;");
 
         syncStatusLabel = new Label("●  Syncing metrics from Firestore...");
-        syncStatusLabel.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: #145038;");
+        syncStatusLabel.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: #0f766e;");
 
-        VBox titleBox = new VBox(5, eyebrow, heading, welcome, syncStatusLabel);
+        VBox titleBox = new VBox(5, eyebrow, heading, welcomeLabel, syncStatusLabel);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -331,81 +503,67 @@ public class Admin extends Application {
         Button refreshBtn = new Button("↻   Refresh");
         String refBase =
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: linear-gradient(to right, #0e5939, #198759);" +
+                "-fx-background-color: linear-gradient(to right, #0284c7, #06b6d4);" +
                 "-fx-text-fill: #ffffff;" +
                 "-fx-font-size: 14px;" +
                 "-fx-font-weight: bold;" +
                 "-fx-padding: 12 24;" +
                 "-fx-background-radius: 12;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.5;" +
+                "-fx-border-color: #bae6fd;" +
+                "-fx-border-width: 1.4;" +
                 "-fx-border-radius: 12;" +
                 "-fx-cursor: hand;";
         String refHover =
                 "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: linear-gradient(to right, #14734b, #21a66f);" +
-                "-fx-text-fill: #fdf4dc;" +
-                "-fx-font-size: 14px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 12 24;" +
-                "-fx-background-radius: 12;" +
-                "-fx-border-color: " + LIGHT_GOLD_GLOW + ";" +
-                "-fx-border-width: 1.9;" +
-                "-fx-border-radius: 12;" +
-                "-fx-cursor: hand;";
-        String refPress =
-                "-fx-font-family: " + FONT_FAMILY + ";" +
-                "-fx-background-color: linear-gradient(to right, #f5e2b5, #e6c680);" +
-                "-fx-text-fill: " + FOREST_DARK + ";" +
+                "-fx-background-color: linear-gradient(to right, #0369a1, #0891b2);" +
+                "-fx-text-fill: #f0f9ff;" +
                 "-fx-font-size: 14px;" +
                 "-fx-font-weight: bold;" +
                 "-fx-padding: 12 24;" +
                 "-fx-background-radius: 12;" +
                 "-fx-border-color: #ffffff;" +
-                "-fx-border-width: 2;" +
+                "-fx-border-width: 1.8;" +
                 "-fx-border-radius: 12;" +
                 "-fx-cursor: hand;";
         refreshBtn.setStyle(refBase);
-        refreshBtn.setEffect(softShadow());
+        refreshBtn.setEffect(softShadow(Color.rgb(2, 132, 199, 0.25)));
         refreshBtn.setOnMouseEntered(e -> refreshBtn.setStyle(refHover));
         refreshBtn.setOnMouseExited(e -> refreshBtn.setStyle(refBase));
-        refreshBtn.setOnMousePressed(e -> refreshBtn.setStyle(refPress));
-        refreshBtn.setOnMouseReleased(e -> refreshBtn.setStyle(refreshBtn.isHover() ? refHover : refBase));
         refreshBtn.setOnAction(e -> loadDashboardMetrics());
 
         HBox topHeader = new HBox(18, titleBox, spacer, refreshBtn);
         topHeader.setAlignment(Pos.CENTER_LEFT);
         topHeader.setPadding(new Insets(26, 32, 26, 32));
         topHeader.setStyle(
-                "-fx-background-color: linear-gradient(to right, #c4e6d5, #e3f3ea, #f5e6c4);" +
+                "-fx-background-color: linear-gradient(to right, #d1fae5, #e0f2fe, #ede9fe);" +
                 "-fx-background-radius: 22;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.8;" +
+                "-fx-border-color: " + BORDER_BLUE + ";" +
+                "-fx-border-width: 1.6;" +
                 "-fx-border-radius: 22;"
         );
-        topHeader.setEffect(softGoldShadow());
+        topHeader.setEffect(softShadow(Color.rgb(14, 116, 144, 0.14)));
 
-        // 2. Vibrant Colorful KPI Summary Cards
+        // 2. KPI Summary Cards (Mint, Sky Blue, Lavender, Rose — No gold)
         totalProductsValue = new Label("0");
         totalCustomersValue = new Label("0");
         totalOrdersValue = new Label("0");
         totalRevenueValue = new Label("₹0");
 
         productsCard = createCard("📦", "Total Products", totalProductsValue,
-                "linear-gradient(to bottom right, #d2f3e3, #a9e5c9)", "#0b6b45", "#f2fcf7");
+                "linear-gradient(to bottom right, #ecfdf5, #d1fae5)", "#047857", BORDER_MINT);
         customersCard = createCard("👥", "Total Customers", totalCustomersValue,
-                "linear-gradient(to bottom right, #d8ecff, #b3d8fc)", "#15589c", "#f3f9ff");
+                "linear-gradient(to bottom right, #eff6ff, #dbeafe)", "#1d4ed8", BORDER_BLUE);
         ordersCard = createCard("🛒", "Total Orders", totalOrdersValue,
-                "linear-gradient(to bottom right, #ffefc2, #f8d688)", "#945a07", "#fffbf0");
+                "linear-gradient(to bottom right, #f5f3ff, #ede9fe)", "#5b21b6", BORDER_VIOLET);
         revenueCard = createCard("₹", "Total Revenue", totalRevenueValue,
-                "linear-gradient(to bottom right, #eadcff, #d1b8fc)", "#5e2599", "#f8f4ff");
+                "linear-gradient(to bottom right, #fdf2f8, #fce7f3)", "#9d174d", BORDER_ROSE);
 
         HBox cards = new HBox(20, productsCard, customersCard, ordersCard, revenueCard);
 
-        // 3. Soft Luxury Live Firestore Summary Panel (No dark header)
+        // 3. Live Firestore Summary Panel
         summarySection = new VBox(0);
         summarySection.setStyle(panelStyle(false));
-        summarySection.setEffect(softGoldShadow());
+        summarySection.setEffect(softShadow(Color.rgb(15, 23, 42, 0.10)));
 
         Label sumIcon = new Label("✦");
         sumIcon.setAlignment(Pos.CENTER);
@@ -413,10 +571,10 @@ public class Admin extends Application {
         sumIcon.setStyle(
                 "-fx-font-size: 20px;" +
                 "-fx-font-weight: bold;" +
-                "-fx-background-color: #fff6df;" +
-                "-fx-text-fill: #8f5d11;" +
+                "-fx-background-color: #e0f2fe;" +
+                "-fx-text-fill: #0369a1;" +
                 "-fx-background-radius: 12;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
+                "-fx-border-color: " + BORDER_BLUE + ";" +
                 "-fx-border-radius: 12;"
         );
 
@@ -430,15 +588,15 @@ public class Admin extends Application {
         summaryHeader.setAlignment(Pos.CENTER_LEFT);
         summaryHeader.setPadding(new Insets(18, 24, 18, 24));
         summaryHeader.setStyle(
-                "-fx-background-color: linear-gradient(to right, #d7ede2, #eef6f1, #f7ebd0);" +
+                "-fx-background-color: linear-gradient(to right, #d1fae5, #e0f2fe, #ede9fe);" +
                 "-fx-background-radius: 20 20 0 0;" +
-                "-fx-border-color: transparent transparent " + LIGHT_GOLD + " transparent;" +
+                "-fx-border-color: transparent transparent " + BORDER_BLUE + " transparent;" +
                 "-fx-border-width: 0 0 1.5 0;"
         );
 
         activityBox = new VBox(12);
         activityBox.setPadding(new Insets(22, 24, 24, 24));
-        activityBox.getChildren().add(summaryStrip("⏳", "Loading latest records...", "linear-gradient(to right, #eef7f2, #fbf8ef)", "#0b6b45", false));
+        activityBox.getChildren().add(summaryStrip("⏳", "Loading latest records...", "linear-gradient(to right, #ecfdf5, #f0fdf4)", "#047857", BORDER_MINT, false));
 
         summarySection.getChildren().addAll(summaryHeader, activityBox);
 
@@ -450,20 +608,21 @@ public class Admin extends Application {
         scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent; -fx-border-color: transparent;");
 
         loadDashboardMetrics();
+        applyProfileIdentity();
         return scrollPane;
     }
 
     private String panelStyle(boolean activeData) {
         return activeData
-                ? "-fx-background-color: linear-gradient(to bottom right, #fffdf7, #f4faf6, #fdf5e4);" +
+                ? "-fx-background-color: #ffffff;" +
                   "-fx-background-radius: 22;" +
-                  "-fx-border-color: " + LIGHT_GOLD_GLOW + ";" +
-                  "-fx-border-width: 2.2;" +
+                  "-fx-border-color: " + BORDER_MINT + ";" +
+                  "-fx-border-width: 2.0;" +
                   "-fx-border-radius: 22;"
-                : "-fx-background-color: #fffdf8;" +
+                : "-fx-background-color: #ffffff;" +
                   "-fx-background-radius: 22;" +
-                  "-fx-border-color: " + LIGHT_GOLD + ";" +
-                  "-fx-border-width: 1.6;" +
+                  "-fx-border-color: " + BORDER_BLUE + ";" +
+                  "-fx-border-width: 1.5;" +
                   "-fx-border-radius: 22;";
     }
 
@@ -547,31 +706,30 @@ public class Admin extends Application {
             totalOrdersValue.setText(String.format("%,d", m.ordersCount()));
             totalRevenueValue.setText("₹" + formatMoney(m.revenueSum()));
 
-            applyCardDataEffect(productsCard, m.productsCount() > 0);
-            applyCardDataEffect(customersCard, m.customersCount() > 0);
-            applyCardDataEffect(ordersCard, m.ordersCount() > 0);
-            applyCardDataEffect(revenueCard, m.revenueSum() > 0 || m.paidPaymentsCount() > 0);
+            applyCardDataEffect(productsCard, BORDER_MINT, m.productsCount() > 0);
+            applyCardDataEffect(customersCard, BORDER_BLUE, m.customersCount() > 0);
+            applyCardDataEffect(ordersCard, BORDER_VIOLET, m.ordersCount() > 0);
+            applyCardDataEffect(revenueCard, BORDER_ROSE, m.revenueSum() > 0 || m.paidPaymentsCount() > 0);
 
             boolean hasAnyData = (m.productsCount() + m.customersCount() + m.ordersCount() + m.paidPaymentsCount()) > 0;
             if (summarySection != null) {
                 summarySection.setStyle(panelStyle(hasAnyData));
-                summarySection.setEffect(hasAnyData ? hoverGoldShadow() : softGoldShadow());
             }
 
             syncStatusLabel.setText("●  Live Firestore sync complete.");
 
             activityBox.getChildren().setAll(
-                    summaryStrip("📦", "Products in catalog: " + m.productsCount(), "linear-gradient(to right, #d7f5e6, #effcf5)", "#0b6b45", m.productsCount() > 0),
-                    summaryStrip("👥", "Registered customers: " + m.customersCount(), "linear-gradient(to right, #dceeff, #f2f8ff)", "#15589c", m.customersCount() > 0),
-                    summaryStrip("🛒", "Total orders placed: " + m.ordersCount(), "linear-gradient(to right, #fff1c9, #fffaf0)", "#945a07", m.ordersCount() > 0),
-                    summaryStrip("💳", "Paid transactions: " + m.paidPaymentsCount() + " (₹" + formatMoney(m.revenueSum()) + ")", "linear-gradient(to right, #fce6f1, #fff6fa)", "#9e2a63", m.paidPaymentsCount() > 0 || m.revenueSum() > 0)
+                    summaryStrip("📦", "Products in catalog: " + m.productsCount(), "linear-gradient(to right, #ecfdf5, #d1fae5)", "#047857", BORDER_MINT, m.productsCount() > 0),
+                    summaryStrip("👥", "Registered customers: " + m.customersCount(), "linear-gradient(to right, #eff6ff, #dbeafe)", "#1d4ed8", BORDER_BLUE, m.customersCount() > 0),
+                    summaryStrip("🛒", "Total orders placed: " + m.ordersCount(), "linear-gradient(to right, #f5f3ff, #ede9fe)", "#5b21b6", BORDER_VIOLET, m.ordersCount() > 0),
+                    summaryStrip("💳", "Paid transactions: " + m.paidPaymentsCount() + " (₹" + formatMoney(m.revenueSum()) + ")", "linear-gradient(to right, #fdf2f8, #fce7f3)", "#9d174d", BORDER_ROSE, m.paidPaymentsCount() > 0 || m.revenueSum() > 0)
             );
         });
 
         task.setOnFailed(e -> {
             syncStatusLabel.setText("●  Could not reach Firestore (showing 0).");
             activityBox.getChildren().setAll(
-                    summaryStrip("⚠", "Firestore sync failed. Check network or API rules.", "linear-gradient(to right, #fde8e6, #fff7f6)", "#b82920", false)
+                    summaryStrip("⚠", "Firestore sync failed. Check network or API rules.", "linear-gradient(to right, #fee2e2, #fef2f2)", "#991b1b", "#f87171", false)
             );
         });
 
@@ -580,10 +738,9 @@ public class Admin extends Application {
         worker.start();
     }
 
-    private void applyCardDataEffect(VBox card, boolean hasData) {
+    private void applyCardDataEffect(VBox card, String borderColor, boolean hasData) {
         if (card == null || card.getUserData() == null) return;
         String baseGradient = (String) card.getUserData();
-        String borderColor = hasData ? LIGHT_GOLD_GLOW : LIGHT_GOLD;
         double borderWidth = hasData ? 2.2 : 1.5;
 
         card.setStyle(
@@ -594,10 +751,10 @@ public class Admin extends Application {
                 "-fx-border-radius: 20;" +
                 "-fx-cursor: hand;"
         );
-        card.setEffect(hasData ? hoverGoldShadow() : softShadow());
+        card.setEffect(softShadow(Color.web(borderColor, hasData ? 0.30 : 0.14)));
     }
 
-    private HBox summaryStrip(String icon, String text, String bg, String accentColor, boolean highlight) {
+    private HBox summaryStrip(String icon, String text, String bg, String accentColor, String borderColor, boolean highlight) {
         Label ic = new Label(icon);
         ic.setStyle("-fx-font-size: 16px;");
 
@@ -613,10 +770,10 @@ public class Admin extends Application {
                 "-fx-font-size: 10.5px;" +
                 "-fx-font-weight: bold;" +
                 "-fx-text-fill: " + accentColor + ";" +
-                "-fx-background-color: rgba(255,255,255,0.75);" +
+                "-fx-background-color: #ffffff;" +
                 "-fx-padding: 3 10;" +
                 "-fx-background-radius: 12;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
+                "-fx-border-color: " + borderColor + ";" +
                 "-fx-border-radius: 12;"
         );
 
@@ -626,7 +783,7 @@ public class Admin extends Application {
         row.setStyle(
                 "-fx-background-color: " + bg + ";" +
                 "-fx-background-radius: 13;" +
-                "-fx-border-color: " + (highlight ? LIGHT_GOLD_GLOW : LIGHT_GOLD) + ";" +
+                "-fx-border-color: " + borderColor + ";" +
                 "-fx-border-width: " + (highlight ? "1.8" : "1.2") + ";" +
                 "-fx-border-radius: 13;"
         );
@@ -638,7 +795,7 @@ public class Admin extends Application {
     }
 
     private VBox createCard(String icon, String title, Label valueLabel,
-                            String gradientBg, String accentColor, String iconBg) {
+                            String gradientBg, String accentColor, String borderColor) {
         Label iconLbl = new Label(icon);
         iconLbl.setAlignment(Pos.CENTER);
         iconLbl.setPrefSize(44, 44);
@@ -646,9 +803,9 @@ public class Admin extends Application {
                 "-fx-font-size: 20px;" +
                 "-fx-font-weight: bold;" +
                 "-fx-text-fill: " + accentColor + ";" +
-                "-fx-background-color: " + iconBg + ";" +
+                "-fx-background-color: #ffffff;" +
                 "-fx-background-radius: 13;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
+                "-fx-border-color: " + borderColor + ";" +
                 "-fx-border-radius: 13;"
         );
 
@@ -669,75 +826,38 @@ public class Admin extends Application {
         String base =
                 "-fx-background-color: " + gradientBg + ";" +
                 "-fx-background-radius: 20;" +
-                "-fx-border-color: " + LIGHT_GOLD + ";" +
-                "-fx-border-width: 1.5;" +
+                "-fx-border-color: " + borderColor + ";" +
+                "-fx-border-width: 1.6;" +
                 "-fx-border-radius: 20;" +
                 "-fx-cursor: hand;";
         String hover =
                 "-fx-background-color: " + gradientBg + ";" +
                 "-fx-background-radius: 20;" +
-                "-fx-border-color: " + LIGHT_GOLD_GLOW + ";" +
+                "-fx-border-color: " + accentColor + ";" +
                 "-fx-border-width: 2.2;" +
-                "-fx-border-radius: 20;" +
-                "-fx-cursor: hand;";
-        String tap =
-                "-fx-background-color: linear-gradient(to bottom right, #f7efe0, #efe2c6);" +
-                "-fx-background-radius: 20;" +
-                "-fx-border-color: #d6bc85;" +
-                "-fx-border-width: 2.3;" +
                 "-fx-border-radius: 20;" +
                 "-fx-cursor: hand;";
 
         card.setStyle(base);
-        card.setEffect(softShadow());
+        card.setEffect(softShadow(Color.web(borderColor, 0.22)));
         card.setOnMouseEntered(e -> {
             card.setStyle(hover);
-            card.setEffect(hoverGoldShadow());
             card.setTranslateY(-3);
         });
         card.setOnMouseExited(e -> {
             card.setStyle(base);
-            card.setEffect(softShadow());
             card.setTranslateY(0);
-        });
-        card.setOnMousePressed(e -> {
-            card.setStyle(tap);
-            card.setTranslateY(0);
-        });
-        card.setOnMouseReleased(e -> {
-            if (card.isHover()) {
-                card.setStyle(hover);
-                card.setTranslateY(-3);
-            } else {
-                card.setStyle(base);
-            }
         });
 
         HBox.setHgrow(card, Priority.ALWAYS);
         return card;
     }
 
-    private DropShadow softShadow() {
+    private DropShadow softShadow(Color color) {
         DropShadow shadow = new DropShadow();
         shadow.setRadius(14);
         shadow.setOffsetY(4);
-        shadow.setColor(Color.rgb(16, 56, 40, 0.12));
-        return shadow;
-    }
-
-    private DropShadow softGoldShadow() {
-        DropShadow shadow = new DropShadow();
-        shadow.setRadius(16);
-        shadow.setOffsetY(5);
-        shadow.setColor(Color.rgb(214, 188, 133, 0.28));
-        return shadow;
-    }
-
-    private DropShadow hoverGoldShadow() {
-        DropShadow shadow = new DropShadow();
-        shadow.setRadius(20);
-        shadow.setOffsetY(6);
-        shadow.setColor(Color.rgb(214, 188, 133, 0.45));
+        shadow.setColor(color);
         return shadow;
     }
 
