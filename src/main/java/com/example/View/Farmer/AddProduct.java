@@ -26,7 +26,6 @@ public class AddProduct {
         private final String LIGHT_GREEN = "#EAF7F0";
         private final String TEXT = "#24352D";
 
-        // Shared product list: MyProduct page can access this list.
         private static final ObservableList<Product> products = FXCollections.observableArrayList();
 
         public static ObservableList<Product> getProducts() {
@@ -55,7 +54,6 @@ public class AddProduct {
                 VBox main = new VBox(22);
                 main.setPadding(new Insets(28, 32, 30, 32));
 
-                // Page heading
                 Label title = new Label("Add New Product");
                 title.setFont(Font.font("Arial", FontWeight.BOLD, 29));
                 title.setTextFill(Color.web(TEXT));
@@ -67,7 +65,6 @@ public class AddProduct {
 
                 VBox heading = new VBox(7, title, subtitle);
 
-                // Main form card
                 VBox formCard = new VBox(22);
                 formCard.setPadding(new Insets(28));
                 formCard.setStyle(
@@ -76,7 +73,6 @@ public class AddProduct {
                                                 "-fx-border-color: #E4EEE7;" +
                                                 "-fx-border-radius: 18;");
 
-                // Top: form fields and image uploader
                 HBox topSection = new HBox(26);
                 topSection.setAlignment(Pos.TOP_LEFT);
 
@@ -133,7 +129,6 @@ public class AddProduct {
                                 field("Price (₹) *", priceRow),
                                 field("Available Quantity *", quantityRow));
 
-                // Image upload card
                 VBox uploadCard = new VBox(12);
                 uploadCard.setAlignment(Pos.CENTER);
                 uploadCard.setPadding(new Insets(18));
@@ -174,7 +169,6 @@ public class AddProduct {
 
                 topSection.getChildren().addAll(leftForm, uploadCard);
 
-                // Description
                 descriptionArea = new TextArea();
                 descriptionArea.setPromptText(
                                 "Enter product details, freshness, quality and storage information...");
@@ -190,7 +184,6 @@ public class AddProduct {
                 VBox descriptionBox = field(
                                 "Product Description *", descriptionArea);
 
-                // Information note
                 Label note = new Label(
                                 "ⓘ  Please check the price and stock quantity before adding.");
                 note.setWrapText(true);
@@ -202,7 +195,6 @@ public class AddProduct {
                                                 "-fx-text-fill: " + DARK_GREEN + ";" +
                                                 "-fx-font-size: 13px;");
 
-                // Buttons
                 cancelButton = new Button("Cancel");
                 addButton = new Button("＋  Add Product");
 
@@ -371,10 +363,11 @@ public class AddProduct {
                         setSubmitting(false);
                         if (Boolean.TRUE.equals(task.getValue())) {
                                 products.add(product);
+                                service.invalidateCache("products");
                                 showAlert(
                                                 Alert.AlertType.INFORMATION,
                                                 "Product Added",
-                                                name + " Firestore मध्ये सेव्ह झालं!");
+                                                name + " Firestore मध्ये सेव्ह झालं! आता Customer च्या Browse Products मध्ये दिसेल.");
                                 clearForm();
                         } else {
                                 showAlert(
@@ -433,7 +426,6 @@ public class AddProduct {
                 alert.showAndWait();
         }
 
-        // Product data model shared with MyProduct page.
         public static class Product {
                 private final String name;
                 private final String category;

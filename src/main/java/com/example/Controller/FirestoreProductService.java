@@ -64,6 +64,7 @@ public class FirestoreProductService {
     // ==================== PRODUCTS ====================
 
     public boolean addProduct(Product product) {
+        if (product == null) return false;
         try {
             JSONObject fields = productFields(product, "");
             JSONObject body = new JSONObject().put("fields", fields);
@@ -97,6 +98,7 @@ public class FirestoreProductService {
     }
 
     public boolean upsertProductWithMedia(String docId, Product product, String photoPublicId) {
+        if (product == null) return false;
         JSONObject fields = productFields(product, photoPublicId);
         fields.put("updatedAt", strVal(Instant.now().toString()));
         return patchDocument("products", docId, fields);
@@ -105,7 +107,7 @@ public class FirestoreProductService {
     public List<Product> fetchAllProducts() {
         List<Product> list = new ArrayList<>();
         try {
-            JSONArray docs = listDocuments("products");
+            JSONArray docs = listDocuments("products", 200, true);
             if (docs == null) {
                 return list;
             }
@@ -117,6 +119,8 @@ public class FirestoreProductService {
                 if (fields == null) continue;
 
                 String name = getStr(fields, "name");
+                if (name.isBlank()) continue;
+
                 String category = getStr(fields, "category");
                 double price = getNum(fields, "price");
                 String priceUnit = getStr(fields, "priceUnit");
@@ -128,13 +132,13 @@ public class FirestoreProductService {
 
                 list.add(new Product(
                         name,
-                        category,
+                        category.isBlank() ? "Other" : category,
                         price,
-                        priceUnit.isEmpty() ? "Per Litre" : priceUnit,
+                        priceUnit.isBlank() ? "Per Litre" : priceUnit,
                         quantity,
-                        quantityUnit.isEmpty() ? "Litre" : quantityUnit,
+                        quantityUnit.isBlank() ? "Litre" : quantityUnit,
                         description,
-                        imagePath.isEmpty() ? null : imagePath
+                        imagePath.isBlank() ? null : imagePath
                 ));
             }
         } catch (Exception e) {
@@ -155,7 +159,8 @@ public class FirestoreProductService {
                 .put("description", strVal(product.getDescription()))
                 .put("imagePath", strVal(img))
                 .put("imageUrl", strVal(img))
-                .put("photoPublicId", strVal(photoPublicId == null ? "" : photoPublicId));
+                .put("photoPublicId", strVal(photoPublicId == null ? "" : photoPublicId))
+                .put("createdAt", strVal(Instant.now().toString()));
     }
 
     // ==================== CART ITEMS ====================
@@ -183,7 +188,7 @@ public class FirestoreProductService {
     }
 
     public JSONArray fetchCartItems() {
-        return listDocuments("cart_items");
+        return listDocuments("cart_items", 100, true);
     }
 
     // ==================== ORDERS ====================
@@ -391,7 +396,7 @@ public class FirestoreProductService {
     }
 
     public JSONArray fetchTransportTrips() {
-        return listDocuments("transport_trips");
+        return listDocuments("transport_trips", 100, true);
     }
 
     public boolean upsertTransportRequest(
@@ -612,7 +617,7 @@ public class FirestoreProductService {
     }
 
     public JSONArray fetchPayments() {
-        return listDocuments("payments");
+        return listDocuments("payments", 100, true);
     }
 
     // ==================== NOTIFICATIONS ====================
@@ -639,7 +644,7 @@ public class FirestoreProductService {
     }
 
     public JSONArray fetchNotifications() {
-        return listDocuments("notifications");
+        return listDocuments("notifications", 100, true);
     }
 
     // ==================== EARNINGS ====================
@@ -663,13 +668,13 @@ public class FirestoreProductService {
     }
 
     public JSONArray fetchEarnings() {
-        return listDocuments("earnings");
+        return listDocuments("earnings", 100, true);
     }
 
     // ==================== USERS ====================
 
     public JSONArray fetchUsers() {
-        return listDocuments("users");
+        return listDocuments("users", 100, true);
     }
 
     // ==================== LOW-LEVEL REST HELPERS ====================
@@ -711,6 +716,7 @@ public class FirestoreProductService {
     }
 
     public JSONArray listDocuments(String collection, int pageSize, boolean forceRefresh) {
+        if (collection == null || collection.isBlank()) return null;
         String key = collection.trim();
         if (!forceRefresh) {
             CacheEntry cached = COLLECTION_CACHE.get(key);
@@ -721,31 +727,56 @@ public class FirestoreProductService {
 
         try {
             long start = System.currentTimeMillis();
-            String url = BASE_DOCUMENTS_URL + "/" + encodeSegment(key)
-                    + "?pageSize=" + Math.max(1, Math.min(pageSize, 200)) + "&key=" + API_KEY;
+            int safePageSize = Math.max(1, Math.min(pageSize, 200));
+            JSONArray allDocs = new JSONArray();
+            String pageToken = null;
+            int statusCode = 200;
 
-            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(12))
-                    .GET();
+            do {
+                StringBuilder urlBuilder = new StringBuilder(BASE_DOCUMENTS_URL)
+                        .append("/")
+                        .append(encodeSegment(key))
+                        .append("?pageSize=")
+                        .append(safePageSize)
+                        .append("&key=")
+                        .append(API_KEY);
+                if (pageToken != null && !pageToken.isBlank()) {
+                    urlBuilder.append("&pageToken=").append(encodeSegment(pageToken));
+                }
 
-            applyAuthHeader(reqBuilder);
+                HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                        .uri(URI.create(urlBuilder.toString()))
+                        .timeout(Duration.ofSeconds(12))
+                        .GET();
 
-            HttpResponse<String> response =
-                    httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
+                applyAuthHeader(reqBuilder);
 
-            System.out.println("Firestore List [" + key + "] " + response.statusCode()
-                    + " in " + (System.currentTimeMillis() - start) + "ms");
+                HttpResponse<String> response =
+                        httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
+                statusCode = response.statusCode();
 
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                System.out.println("Firestore List [" + key + "] Status: " + response.statusCode());
-                return null;
-            }
+                if (statusCode < 200 || statusCode >= 300) {
+                    System.out.println("Firestore List [" + key + "] Status: " + statusCode
+                            + " -> " + response.body());
+                    return null;
+                }
 
-            JSONObject root = new JSONObject(response.body());
-            JSONArray docs = root.optJSONArray("documents");
-            COLLECTION_CACHE.put(key, new CacheEntry(docs, System.currentTimeMillis()));
-            return docs;
+                JSONObject root = new JSONObject(response.body());
+                JSONArray pageDocs = root.optJSONArray("documents");
+                if (pageDocs != null) {
+                    for (int i = 0; i < pageDocs.length(); i++) {
+                        allDocs.put(pageDocs.get(i));
+                    }
+                }
+                pageToken = root.optString("nextPageToken", "");
+            } while (pageToken != null && !pageToken.isBlank());
+
+            System.out.println("Firestore List [" + key + "] " + statusCode
+                    + " (" + allDocs.length() + " docs) in "
+                    + (System.currentTimeMillis() - start) + "ms");
+
+            COLLECTION_CACHE.put(key, new CacheEntry(allDocs, System.currentTimeMillis()));
+            return allDocs;
         } catch (Exception e) {
             e.printStackTrace();
             return null;
@@ -753,8 +784,11 @@ public class FirestoreProductService {
     }
 
     public boolean patchDocument(String collection, String docId, JSONObject fields) {
+        if (collection == null || collection.isBlank() || docId == null || docId.isBlank() || fields == null) {
+            return false;
+        }
         try {
-            String url = BASE_DOCUMENTS_URL + "/" + encodeSegment(collection) + "/" + encodeSegment(docId)
+            String url = BASE_DOCUMENTS_URL + "/" + encodeSegment(collection.trim()) + "/" + encodeSegment(docId.trim())
                     + "?key=" + API_KEY;
             JSONObject body = new JSONObject().put("fields", fields);
 
@@ -783,8 +817,11 @@ public class FirestoreProductService {
     }
 
     public boolean deleteDocument(String collection, String docId) {
+        if (collection == null || collection.isBlank() || docId == null || docId.isBlank()) {
+            return false;
+        }
         try {
-            String url = BASE_DOCUMENTS_URL + "/" + encodeSegment(collection) + "/" + encodeSegment(docId)
+            String url = BASE_DOCUMENTS_URL + "/" + encodeSegment(collection.trim()) + "/" + encodeSegment(docId.trim())
                     + "?key=" + API_KEY;
 
             HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
