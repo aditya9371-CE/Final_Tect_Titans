@@ -1,7 +1,9 @@
 package com.example.View.Customer;
 
 import com.example.Controller.AuthController;
+import com.example.Controller.FirestoreProductService;
 import com.example.Razorpay;
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
@@ -9,7 +11,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
@@ -43,8 +44,8 @@ public class Payments {
     private static final String GREEN = "#114e3e";
     private static final String LIGHT_GREEN = "#37a987";
 
-    private static final String PROJECT_ID = "mydairyfarm-f9925";
-    private static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";
+    public static final String PROJECT_ID = "dairyfarm-superx";
+    public static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwEY";
     private static final String FIRESTORE_BASE =
             "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
             "/databases/(default)/documents";
@@ -59,6 +60,7 @@ public class Payments {
     private Label totalLabel;
     private Label statusLabel;
     private VBox paymentList;
+    private ScrollPane scrollPane;
 
     public VBox getContent() {
         VBox page = new VBox(20);
@@ -109,7 +111,7 @@ public class Payments {
         paymentList = new VBox(12);
         refreshPaymentsUI();
 
-        ScrollPane scrollPane = new ScrollPane(paymentList);
+        scrollPane = new ScrollPane(paymentList);
         scrollPane.setFitToWidth(true);
         scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
 
@@ -122,6 +124,7 @@ public class Payments {
 
     private void refreshPaymentsUI() {
         if (paymentList == null) return;
+        double prevVvalue = scrollPane != null ? scrollPane.getVvalue() : 0.0;
         paymentList.getChildren().clear();
 
         if (payments.isEmpty()) {
@@ -134,6 +137,10 @@ public class Payments {
             }
         }
         updateTotal();
+        if (scrollPane != null) {
+            final double v = prevVvalue;
+            Platform.runLater(() -> scrollPane.setVvalue(v));
+        }
     }
 
     private void updateTotal() {
@@ -159,21 +166,28 @@ public class Payments {
     }
 
     private VBox createPaymentCard(Payment payment) {
+        boolean isPaid = "Paid".equalsIgnoreCase(payment.status)
+                || "Successful".equalsIgnoreCase(payment.status);
+
+        double displayAmount = isPaid ? 0.0 : payment.amount;
+        double displayFarmer = isPaid ? 0.0 : payment.farmerAmount;
+        double displayTransport = isPaid ? 0.0 : payment.transportAmount;
+
         VBox card = new VBox(10);
         card.setPadding(new Insets(18));
         card.setStyle(
-                "-fx-background-color: white;" +
+                "-fx-background-color: " + (isPaid ? "#f2fbf6;" : "white;") +
                 "-fx-background-radius: 12;" +
-                "-fx-border-color: #e0e8e3;" +
+                "-fx-border-color: " + (isPaid ? "#86efac;" : "#e0e8e3;") +
                 "-fx-border-radius: 12;"
         );
 
-        Label amount = new Label("₹" + String.format("%.2f", payment.amount));
+        Label amount = new Label("₹" + String.format("%.2f", displayAmount));
         amount.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: " + GREEN + ";");
 
         Label splitInfo = new Label(
-                "Farmer (100%): ₹" + String.format("%.2f", payment.farmerAmount) +
-                "  |  Transport (20%): ₹" + String.format("%.2f", payment.transportAmount)
+                "Farmer (100%): ₹" + String.format("%.2f", displayFarmer) +
+                "  |  Transport (20%): ₹" + String.format("%.2f", displayTransport)
         );
         splitInfo.setStyle("-fx-text-fill: #3f5248; -fx-font-size: 12.5px; -fx-font-weight: bold;");
 
@@ -183,11 +197,11 @@ public class Payments {
         Label date = new Label("Payment Date: " + payment.date);
         date.setStyle("-fx-text-fill: #666;");
 
-        Label status = new Label("Status: " + payment.status);
+        Label status = new Label("Status: " + (isPaid ? "Successful" : payment.status));
         status.setStyle(
                 "-fx-font-size: 14px;" +
                 "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + getStatusColor(payment.status) + ";"
+                "-fx-text-fill: " + getStatusColor(isPaid ? "Successful" : payment.status) + ";"
         );
 
         HBox topRow = new HBox(12);
@@ -196,9 +210,21 @@ public class Payments {
         HBox.setHgrow(gap, Priority.ALWAYS);
         topRow.getChildren().addAll(amount, gap, status);
 
-        card.getChildren().addAll(topRow, splitInfo, meta, date);
+        Label cardMsg = new Label(isPaid ? "Successful ✅ Payment verified & Paid!" : "");
+        cardMsg.setVisible(isPaid);
+        cardMsg.setManaged(isPaid);
+        cardMsg.setStyle(
+                "-fx-font-size: 12.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: #166534;" +
+                "-fx-background-color: #dcfce7;" +
+                "-fx-padding: 5 10;" +
+                "-fx-background-radius: 6;"
+        );
 
-        if ("Pending".equalsIgnoreCase(payment.status)) {
+        card.getChildren().addAll(topRow, splitInfo, meta, date, cardMsg);
+
+        if (!isPaid && !"Cancelled".equalsIgnoreCase(payment.status)) {
             Button payNowBtn = new Button("Pay Now");
             payNowBtn.setStyle(
                     "-fx-background-color: " + LIGHT_GREEN + ";" +
@@ -208,14 +234,25 @@ public class Payments {
                     "-fx-background-radius: 8;" +
                     "-fx-cursor: hand;"
             );
-            payNowBtn.setOnAction(e -> payPendingPayment(payment, payNowBtn));
-            card.getChildren().add(payNowBtn);
+
+            HBox actionRow = new HBox(10, payNowBtn);
+            actionRow.setAlignment(Pos.CENTER_LEFT);
+            card.getChildren().add(actionRow);
+
+            payNowBtn.setOnAction(e -> {
+                if ("Verify Payment".equals(payNowBtn.getText())) {
+                    String linkId = payment.paymentLinkId != null ? payment.paymentLinkId : "";
+                    verifyAndFinalizePayment(payment, linkId, payNowBtn, status, cardMsg, card, amount, splitInfo);
+                } else {
+                    payPendingPayment(payment, payNowBtn, status, cardMsg);
+                }
+            });
         }
 
         return card;
     }
 
-    private void payPendingPayment(Payment payment, Button payNowBtn) {
+    private void payPendingPayment(Payment payment, Button payNowBtn, Label statusLbl, Label cardMsg) {
         payNowBtn.setDisable(true);
         payNowBtn.setText("Opening Razorpay...");
         if (statusLabel != null) {
@@ -236,32 +273,27 @@ public class Payments {
         linkTask.setOnSucceeded(ev -> {
             Razorpay.PaymentLinkResult result = linkTask.getValue();
             final String linkId = result != null ? result.id() : "";
+            payment.paymentLinkId = linkId;
+
             payNowBtn.setDisable(false);
             payNowBtn.setText("Verify Payment");
 
-            if (statusLabel != null) {
-                statusLabel.setText("Razorpay link opened. Verify after completing payment.");
-            }
-
-            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
-            confirm.setTitle("Complete Razorpay Payment");
-            confirm.setHeaderText("Payment link opened in browser");
-            confirm.setContentText(
-                    "Link: " + (result != null ? result.shortUrl() : "") +
-                    "\nLink ID: " + linkId +
-                    "\n\nBrowser मध्ये पेमेंट पूर्ण झाल्यावर OK दाबा."
+            cardMsg.setVisible(true);
+            cardMsg.setManaged(true);
+            cardMsg.setText("Razorpay link opened. Complete payment & click Verify Payment.");
+            cardMsg.setStyle(
+                    "-fx-font-size: 12.5px;" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-text-fill: #075985;" +
+                    "-fx-background-color: #e0f2fe;" +
+                    "-fx-padding: 5 10;" +
+                    "-fx-background-radius: 6;"
             );
 
-            confirm.showAndWait().ifPresent(btn -> {
-                if (btn == ButtonType.OK) {
-                    verifyAndFinalizePayment(payment, linkId, payNowBtn);
-                } else {
-                    payNowBtn.setText("Pay Now");
-                    if (statusLabel != null) {
-                        statusLabel.setText("Payment pending confirmation.");
-                    }
-                }
-            });
+            if (statusLabel != null) {
+                statusLabel.setText("Razorpay link opened for " + payment.orderId + ". Click Verify Payment.");
+            }
+            statusLbl.setText("Status: Pending (Awaiting Verification)");
         });
 
         linkTask.setOnFailed(ev -> {
@@ -278,11 +310,20 @@ public class Payments {
         worker.start();
     }
 
-    private void verifyAndFinalizePayment(Payment payment, String paymentLinkId, Button payNowBtn) {
+    private void verifyAndFinalizePayment(
+            Payment payment,
+            String paymentLinkId,
+            Button payNowBtn,
+            Label statusLbl,
+            Label cardMsg,
+            VBox card,
+            Label amountLbl,
+            Label splitLbl
+    ) {
         payNowBtn.setDisable(true);
         payNowBtn.setText("Verifying...");
         if (statusLabel != null) {
-            statusLabel.setText("Verifying Razorpay status for " + payment.orderId + "...");
+            statusLabel.setText("Verifying payment for " + payment.orderId + "...");
         }
 
         Task<Boolean> verifyTask = new Task<>() {
@@ -294,29 +335,44 @@ public class Payments {
 
         verifyTask.setOnSucceeded(ev -> {
             if (Boolean.TRUE.equals(verifyTask.getValue())) {
-                finalizePaymentInFirestore(payment, paymentLinkId, payNowBtn);
+                finalizePaymentInFirestore(payment, paymentLinkId, payNowBtn, statusLbl, cardMsg, card, amountLbl, splitLbl);
             } else {
                 payNowBtn.setDisable(false);
-                payNowBtn.setText("Pay Now");
+                payNowBtn.setText("Verify Payment");
+                cardMsg.setVisible(true);
+                cardMsg.setManaged(true);
+                cardMsg.setText("Not Paid yet on Razorpay. Complete payment and click Verify Payment again.");
+                cardMsg.setStyle(
+                        "-fx-font-size: 12.5px;" +
+                        "-fx-font-weight: bold;" +
+                        "-fx-text-fill: #92400e;" +
+                        "-fx-background-color: #fef3c7;" +
+                        "-fx-padding: 5 10;" +
+                        "-fx-background-radius: 6;"
+                );
                 if (statusLabel != null) {
                     statusLabel.setText("Payment not completed yet on Razorpay.");
                 }
-                Alert warn = new Alert(
-                        Alert.AlertType.WARNING,
-                        "Razorpay वर पेमेंट अजून Paid/Captured दिसत नाही. कृपया पेमेंट पूर्ण करून पुन्हा प्रयत्न करा."
-                );
-                warn.setHeaderText("Payment Pending");
-                warn.showAndWait();
             }
         });
 
         verifyTask.setOnFailed(ev -> {
             payNowBtn.setDisable(false);
-            payNowBtn.setText("Pay Now");
+            payNowBtn.setText("Verify Payment");
             Throwable ex = verifyTask.getException();
             String msg = (ex != null && ex.getMessage() != null) ? ex.getMessage() : "Verification failed";
+            cardMsg.setVisible(true);
+            cardMsg.setManaged(true);
+            cardMsg.setText("Verification error: " + msg);
+            cardMsg.setStyle(
+                    "-fx-font-size: 12.5px;" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-text-fill: #991b1b;" +
+                    "-fx-background-color: #fee2e2;" +
+                    "-fx-padding: 5 10;" +
+                    "-fx-background-radius: 6;"
+            );
             if (statusLabel != null) statusLabel.setText("Verification error: " + msg);
-            new Alert(Alert.AlertType.ERROR, msg).showAndWait();
         });
 
         Thread worker = new Thread(verifyTask);
@@ -324,7 +380,16 @@ public class Payments {
         worker.start();
     }
 
-    private void finalizePaymentInFirestore(Payment payment, String paymentLinkId, Button payNowBtn) {
+    private void finalizePaymentInFirestore(
+            Payment payment,
+            String paymentLinkId,
+            Button payNowBtn,
+            Label statusLbl,
+            Label cardMsg,
+            VBox card,
+            Label amountLbl,
+            Label splitLbl
+    ) {
         payNowBtn.setDisable(true);
         payNowBtn.setText("Processing...");
         if (statusLabel != null) statusLabel.setText("Confirming payment for " + payment.orderId + "...");
@@ -339,12 +404,13 @@ public class Payments {
 
                 boolean payOk = patchFields("payments", payment.paymentId, new JSONObject()
                         .put("status", new JSONObject().put("stringValue", "Paid"))
+                        .put("amount", new JSONObject().put("doubleValue", 0.0))
+                        .put("farmerAmount", new JSONObject().put("doubleValue", 0.0))
+                        .put("transportAmount", new JSONObject().put("doubleValue", 0.0))
                         .put("paymentLinkId", new JSONObject().put("stringValue", safeLinkId))
-                        .put("farmerAmount", new JSONObject().put("doubleValue", payment.farmerAmount))
-                        .put("transportAmount", new JSONObject().put("doubleValue", payment.transportAmount))
                         .put("paidAt", new JSONObject().put("stringValue", paidAt)));
 
-                boolean orderOk = true;
+                boolean orderOk = false;
                 boolean hasOrderId = payment.orderId != null
                         && !payment.orderId.isBlank()
                         && !"N/A".equals(payment.orderId);
@@ -362,7 +428,7 @@ public class Payments {
                             .put("confirmedAt", new JSONObject().put("stringValue", paidAt)));
                 }
 
-                boolean trReqOk = true;
+                boolean trReqOk = false;
                 if (hasOrderId) {
                     String trReqId = "TR-REQ-" + payment.orderId;
                     trReqOk = patchFields("transport_requests", trReqId, new JSONObject()
@@ -395,7 +461,7 @@ public class Payments {
                         .put("read", new JSONObject().put("booleanValue", false))
                         .put("createdAt", new JSONObject().put("stringValue", paidAt)));
 
-                return (payOk || orderOk) && trReqOk;
+                return payOk || orderOk || trReqOk;
             }
         };
 
@@ -403,28 +469,66 @@ public class Payments {
             if (!Boolean.TRUE.equals(task.getValue())) {
                 payNowBtn.setDisable(false);
                 payNowBtn.setText("Verify Payment");
+                statusLbl.setText("Status: Sync Failed");
+                statusLbl.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #d64545;");
+                cardMsg.setVisible(true);
+                cardMsg.setManaged(true);
+                cardMsg.setText("Firestore update failed. Check Console / Token & retry.");
+                cardMsg.setStyle(
+                        "-fx-font-size: 12.5px;" +
+                        "-fx-font-weight: bold;" +
+                        "-fx-text-fill: #991b1b;" +
+                        "-fx-background-color: #fee2e2;" +
+                        "-fx-padding: 5 10;" +
+                        "-fx-background-radius: 6;"
+                );
                 if (statusLabel != null) statusLabel.setText("Payment sync incomplete. Please retry.");
                 return;
             }
 
             payment.status = "Paid";
+            payment.amount = 0.0;
+            payment.farmerAmount = 0.0;
+            payment.transportAmount = 0.0;
+
+            amountLbl.setText("₹0.00");
+            splitLbl.setText("Farmer (100%): ₹0.00  |  Transport (20%): ₹0.00");
+
             MyOrders.updateOrderStatus(payment.orderId, "WAITING_TRANSPORT");
-            refreshPaymentsUI();
+
+            statusLbl.setText("Status: Successful");
+            statusLbl.setStyle(
+                    "-fx-font-size: 14px;" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-text-fill: #16a34a;"
+            );
+
+            cardMsg.setVisible(true);
+            cardMsg.setManaged(true);
+            cardMsg.setText("Successful ✅ Payment verified & Paid!");
+            cardMsg.setStyle(
+                    "-fx-font-size: 12.5px;" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-text-fill: #166534;" +
+                    "-fx-background-color: #dcfce7;" +
+                    "-fx-padding: 5 10;" +
+                    "-fx-background-radius: 6;"
+            );
+
+            card.setStyle(
+                    "-fx-background-color: #f2fbf6;" +
+                    "-fx-background-radius: 12;" +
+                    "-fx-border-color: #86efac;" +
+                    "-fx-border-radius: 12;"
+            );
+
+            payNowBtn.setVisible(false);
+            payNowBtn.setManaged(false);
+            updateTotal();
 
             if (statusLabel != null) {
-                statusLabel.setText("Payment Paid • Sent to Transport for Accept/Reject.");
+                statusLabel.setText("Successful • Payment verified & sent to Transport.");
             }
-
-            Alert alert = new Alert(Alert.AlertType.INFORMATION);
-            alert.setTitle("Payment Successful");
-            alert.setHeaderText("Sent to Transport");
-            alert.setContentText(
-                    "Payment of ₹" + String.format("%.2f", payment.amount) + " completed.\n" +
-                    "Farmer Share (100%): ₹" + String.format("%.2f", payment.farmerAmount) + " (after Farmer Accept)\n" +
-                    "Transport Fee (20%): ₹" + String.format("%.2f", payment.transportAmount) + "\n" +
-                    "Delivery boy will now Accept/Reject, then Farmer will Accept/Reject."
-            );
-            alert.showAndWait();
         });
 
         task.setOnFailed(ev -> {
@@ -432,6 +536,19 @@ public class Payments {
             payNowBtn.setText("Verify Payment");
             Throwable ex = task.getException();
             String msg = (ex != null && ex.getMessage() != null) ? ex.getMessage() : "Firestore error";
+            statusLbl.setText("Status: Sync Failed");
+            statusLbl.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #d64545;");
+            cardMsg.setVisible(true);
+            cardMsg.setManaged(true);
+            cardMsg.setText("Payment sync failed: " + msg);
+            cardMsg.setStyle(
+                    "-fx-font-size: 12.5px;" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-text-fill: #991b1b;" +
+                    "-fx-background-color: #fee2e2;" +
+                    "-fx-padding: 5 10;" +
+                    "-fx-background-radius: 6;"
+            );
             if (statusLabel != null) statusLabel.setText("Payment sync failed: " + msg);
         });
 
@@ -482,16 +599,22 @@ public class Payments {
                     double amt = num(f, "amount");
                     String st = str(f, "status", "Pending");
                     LocalDate dt = parseDateOrToday(str(f, "date", ""));
+                    String linkId = str(f, "paymentLinkId", "");
 
-                    double farmerAmt = num(f, "farmerAmount");
-                    double transportAmt = num(f, "transportAmount");
-                    if (farmerAmt <= 0.0 && transportAmt <= 0.0 && amt > 0.0) {
+                    boolean isPaid = "Paid".equalsIgnoreCase(st) || "Successful".equalsIgnoreCase(st);
+                    double farmerAmt = isPaid ? 0.0 : num(f, "farmerAmount");
+                    double transportAmt = isPaid ? 0.0 : num(f, "transportAmount");
+                    if (isPaid) {
+                        amt = 0.0;
+                    } else if (farmerAmt <= 0.0 && transportAmt <= 0.0 && amt > 0.0) {
                         double[] derived = deriveSplitFromCustomerTotal(amt);
                         farmerAmt = derived[0];
                         transportAmt = derived[1];
                     }
 
-                    list.add(new Payment(payId, ordId, amt, farmerAmt, transportAmt, dt, st));
+                    Payment p = new Payment(payId, ordId, amt, farmerAmt, transportAmt, dt, st);
+                    p.paymentLinkId = linkId;
+                    list.add(p);
                 }
                 return list;
             }
@@ -577,6 +700,7 @@ public class Payments {
             }
             resp = HTTP_CLIENT.send(postBuilder.build(), HttpResponse.BodyHandlers.ofString());
         }
+        System.out.println("PATCH " + collection + "/" + docId + " -> " + resp.statusCode() + " | " + resp.body());
         return resp.statusCode() >= 200 && resp.statusCode() < 300;
     }
 
@@ -594,7 +718,7 @@ public class Payments {
     }
 
     private String getStatusColor(String status) {
-        if ("Paid".equalsIgnoreCase(status)) return "#219653";
+        if ("Paid".equalsIgnoreCase(status) || "Successful".equalsIgnoreCase(status)) return "#16a34a";
         if ("Cancelled".equalsIgnoreCase(status)) return "#d64545";
         return "#d99a20";
     }
@@ -616,6 +740,11 @@ public class Payments {
             boolean matchesOrder = orderId != null && !orderId.isBlank() && orderId.equals(payment.orderId);
             if (matchesOrder || payment.status.equalsIgnoreCase("Pending")) {
                 payment.status = status;
+                if ("Paid".equalsIgnoreCase(status) || "Successful".equalsIgnoreCase(status)) {
+                    payment.amount = 0.0;
+                    payment.farmerAmount = 0.0;
+                    payment.transportAmount = 0.0;
+                }
                 if (matchesOrder) break;
             }
         }
@@ -629,6 +758,7 @@ public class Payments {
         double transportAmount;
         LocalDate date;
         String status;
+        String paymentLinkId = "";
 
         Payment(String paymentId, String orderId, double amount,
                 double farmerAmount, double transportAmount, LocalDate date, String status) {
