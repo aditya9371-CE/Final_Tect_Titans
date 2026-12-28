@@ -62,7 +62,7 @@ import java.util.Set;
 public class TransportDashboard extends Application {
 
     private static final String NEW_REQUESTS_HEADER =
-            "1. Today's New Requests (Product Cards — Confirm or Reject)";
+            "1. Today's New Requests (Product Cards — Accept or Reject)";
     private static final String DEFAULT_START_LOCATION = "Kothrud, Pune, Maharashtra";
     private static final String CLOUDINARY_CLOUD_NAME = "bxg4iebl";
 
@@ -73,7 +73,6 @@ public class TransportDashboard extends Application {
             "/databases/(default)/documents";
     private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
 
-    // Background theme preserved; cards use 3 vibrant non-gold tones (Mint, Sky Blue, Lavender)
     private static final String FONT_FAMILY = "'Poppins', 'Segoe UI', 'Arial', sans-serif";
     private static final String SIDEBAR_TOP = "#113d2d";
     private static final String SIDEBAR_BOT = "#19523c";
@@ -81,7 +80,6 @@ public class TransportDashboard extends Application {
     private static final String TEXT_DARK = "#123426";
     private static final String TEXT_MUTED = "#4d6357";
 
-    // 3-color card themes: {gradient, border, accentText, chipBg}
     private static final String[][] CARD_PALETTE = {
             {"linear-gradient(to bottom right, #ecfdf5, #d1fae5)", "#34d399", "#047857", "#a7f3d0"},
             {"linear-gradient(to bottom right, #eff6ff, #dbeafe)", "#60a5fa", "#1d4ed8", "#bfdbfe"},
@@ -110,7 +108,6 @@ public class TransportDashboard extends Application {
 
     private ActiveSection activeSection = ActiveSection.NEW_REQUESTS;
     private TodaySnapshot latestSnapshot = new TodaySnapshot(List.of(), List.of());
-    private String lastSelectedOrderId = "";
 
     private VBox requestsBoxCard, pickupsBoxCard, panel1RequestsList, panel2PickupsList;
     private Label newRequestsCountLabel, scheduledPickupsCountLabel, syncStatusLabel;
@@ -195,8 +192,6 @@ public class TransportDashboard extends Application {
         }
     }
 
-    // ================= SIDEBAR (LEFT CIRCULAR PROFILE PHOTO + NAME ONLY) =================
-
     private VBox createSideNav() {
         StackPane profileAvatar = createInstagramProfileAvatar();
 
@@ -238,11 +233,6 @@ public class TransportDashboard extends Application {
         heading.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-fill: #bae6fd;");
 
         Button dashboard = navButton("▦", "Dashboard");
-        Button collections = navButton("📋", "Collections");
-        Button pickups = navButton("🥛", "Product Pickups");
-        Button trips = navButton("🚚", "Trips & Batches");
-        Button deliveryProgress = navButton("📍", "Delivery Progress");
-        Button reports = navButton("📊", "Reports");
         Button profile = navButton("👤", "Profile");
 
         Region spacer = new Region();
@@ -262,7 +252,7 @@ public class TransportDashboard extends Application {
             redirectToHome();
         });
 
-        VBox sideNav = new VBox(10, profileHeader, divider, heading, dashboard, collections, pickups, trips, deliveryProgress, reports, profile, spacer, logoutBtn);
+        VBox sideNav = new VBox(10, profileHeader, divider, heading, dashboard, profile, spacer, logoutBtn);
         sideNav.setAlignment(Pos.TOP_LEFT);
         sideNav.setPadding(new Insets(22, 16, 22, 16));
         sideNav.setPrefWidth(275);
@@ -441,34 +431,20 @@ public class TransportDashboard extends Application {
     private void navigate(String pageName) {
         switch (pageName) {
             case "Dashboard" -> root.setCenter(getDashboardPage());
-            case "Collections" -> root.setCenter(new CollectionDetailsPage().getContent());
-            case "Product Pickups" -> root.setCenter(new ProductPickupsPage().getContent());
-            case "Trips & Batches" -> root.setCenter(new TripsPage().getContent());
-            case "Delivery Progress" -> openRequestDetailsPage(resolveOrderIdForDeliveryProgress());
-            case "Reports" -> root.setCenter(new TransportReportsPage().getContent());
             case "Profile" -> root.setCenter(new TransportProfilePage().getContent());
             default -> root.setCenter(getDashboardPage());
         }
     }
 
-    private String resolveOrderIdForDeliveryProgress() {
-        if (lastSelectedOrderId != null && !lastSelectedOrderId.isBlank()) return lastSelectedOrderId;
-        if (!latestSnapshot.todayRequests().isEmpty()) return latestSnapshot.todayRequests().get(0).orderId();
-        return "";
-    }
-
-    private void openRequestDetailsPage(String orderId) {
-        if (orderId != null && !orderId.isBlank()) lastSelectedOrderId = orderId;
-        Button btn = navButtons.get("Delivery Progress");
-        if (btn != null) selectButton(btn);
-        TransportRequestDetailsPage detailsPage = new TransportRequestDetailsPage(
-                lastSelectedOrderId,
+    private void openAcceptedRequestPage(String orderId) {
+        AcceptedRequestPage nextPage = new AcceptedRequestPage(
+                orderId,
                 () -> {
                     invalidateAndReload();
                     navigateAndSelect("Dashboard");
                 }
         );
-        root.setCenter(detailsPage.getContent());
+        root.setCenter(nextPage.getContent());
     }
 
     private ScrollPane getDashboardPage() {
@@ -906,14 +882,14 @@ public class TransportDashboard extends Application {
         Region sp = new Region(); HBox.setHgrow(sp, Priority.ALWAYS);
         HBox titleRow = new HBox(10, title, sp, chip); titleRow.setAlignment(Pos.CENTER_LEFT);
 
-        Button confirmBtn = colorfulButton(
-                "✓  Confirm",
+        Button acceptBtn = colorfulButton(
+                "✓  Accept",
                 "linear-gradient(to right, #059669, #10b981)",
                 "linear-gradient(to right, #047857, #059669)",
                 "#ffffff",
                 "#6ee7b7"
         );
-        confirmBtn.setOnAction(e -> { e.consume(); handleConfirmRequest(entry, confirmBtn); });
+        acceptBtn.setOnAction(e -> { e.consume(); handleAcceptRequest(entry, acceptBtn); });
 
         Button rejectBtn = colorfulButton(
                 "✕  Reject",
@@ -924,15 +900,6 @@ public class TransportDashboard extends Application {
         );
         rejectBtn.setOnAction(e -> { e.consume(); handleRejectRequest(entry.orderId(), rejectBtn); });
 
-        Button detailsBtn = colorfulButton(
-                "🗺  Details / Map",
-                "linear-gradient(to right, #2563eb, #0284c7)",
-                "linear-gradient(to right, #1d4ed8, #0369a1)",
-                "#ffffff",
-                "#93c5fd"
-        );
-        detailsBtn.setOnAction(e -> { e.consume(); openRequestDetailsPage(entry.orderId()); });
-
         Label lOrder = new Label("Order ID: " + entry.orderId() + "  •  Customer: " + entry.customerName());
         Label lFrom = new Label("From (Start): " + entry.startAddress());
         Label lTo = new Label("To (User Address): " + entry.destinationAddress());
@@ -942,7 +909,7 @@ public class TransportDashboard extends Application {
             lbl.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: #1e293b;");
         }
 
-        VBox col = new VBox(5, titleRow, lOrder, lFrom, lTo, lItems, lFee, new HBox(10, confirmBtn, rejectBtn, detailsBtn));
+        VBox col = new VBox(5, titleRow, lOrder, lFrom, lTo, lItems, lFee, new HBox(10, acceptBtn, rejectBtn));
         HBox.setHgrow(col, Priority.ALWAYS);
 
         HBox card = new HBox(16, photoBox, col);
@@ -988,11 +955,11 @@ public class TransportDashboard extends Application {
         return box;
     }
 
-    private void handleConfirmRequest(RequestCardEntry entry, Button btn) {
+    private void handleAcceptRequest(RequestCardEntry entry, Button btn) {
         btn.setDisable(true);
         String orderId = entry.orderId();
         String driverUid = AuthController.Session.getUid() == null ? "" : AuthController.Session.getUid();
-        String driverName = AuthController.Session.getName() == null ? "Transport Manager" : AuthController.Session.getName();
+        String driverName = getProfileName();
 
         Task<Boolean> task = new Task<>() {
             @Override
@@ -1021,7 +988,7 @@ public class TransportDashboard extends Application {
                         .put("type", new JSONObject().put("stringValue", "ORDER_READY_FOR_FARMER"))
                         .put("decision", new JSONObject().put("stringValue", "PENDING"))
                         .put("message", new JSONObject().put("stringValue",
-                                "Delivery boy (" + driverName + ") accepted " + orderId + ". Accept or Reject."))
+                                "Transport (" + driverName + ") accepted " + orderId + ". Accept or Reject."))
                         .put("read", new JSONObject().put("booleanValue", false))
                         .put("createdAt", new JSONObject().put("stringValue", now)));
 
@@ -1031,9 +998,7 @@ public class TransportDashboard extends Application {
 
         task.setOnSucceeded(ev -> {
             if (Boolean.TRUE.equals(task.getValue())) {
-                activeSection = ActiveSection.SCHEDULED_PICKUPS;
-                updateBoxSelectionStyles();
-                invalidateAndReload();
+                openAcceptedRequestPage(orderId);
             } else {
                 btn.setDisable(false);
             }

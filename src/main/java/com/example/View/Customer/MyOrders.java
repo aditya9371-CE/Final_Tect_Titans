@@ -58,6 +58,8 @@ public class MyOrders {
             "-fx-border-radius: 18;" +
             "-fx-effect: dropshadow(gaussian, rgba(20,70,51,0.08), 14, 0, 0, 4);";
 
+    private static volatile MyOrders activeInstance;
+
     private VBox content;
     private VBox ordersContainer;
     private Label statusLabel;
@@ -78,10 +80,14 @@ public class MyOrders {
     private final AtomicBoolean isFetching = new AtomicBoolean(false);
 
     public MyOrders() {
+        activeInstance = this;
         createPage();
     }
 
     public Parent getContent() {
+        activeInstance = this;
+        FIRESTORE_SERVICE.invalidateCache("orders");
+        fetchOrdersFromFirestore(true);
         return content;
     }
 
@@ -100,6 +106,9 @@ public class MyOrders {
         Runnable insert = () -> {
             orders.removeIf(o -> id.equalsIgnoreCase(o.orderId));
             orders.add(0, order);
+            if (activeInstance != null) {
+                activeInstance.displayOrders();
+            }
         };
 
         if (Platform.isFxApplicationThread()) {
@@ -113,14 +122,31 @@ public class MyOrders {
         if (orderId == null || orderId.isBlank() || "N/A".equalsIgnoreCase(orderId)) {
             return;
         }
-        PENDING_STATUS_UPDATES.put(orderId, newStatus);
+        String cleanId = orderId.trim();
+        String cleanStatus = newStatus == null ? "Pending" : newStatus.trim();
+
+        if (isPaidOrConfirmedStatus(cleanStatus)) {
+            PENDING_STATUS_UPDATES.remove(cleanId);
+        } else {
+            PENDING_STATUS_UPDATES.put(cleanId, cleanStatus);
+        }
+
+        FIRESTORE_SERVICE.invalidateCache("orders");
 
         Runnable apply = () -> {
+            boolean found = false;
             for (Order order : orders) {
-                if (orderId.equalsIgnoreCase(order.orderId)) {
-                    order.status = newStatus;
+                if (cleanId.equalsIgnoreCase(order.orderId)) {
+                    order.status = cleanStatus;
+                    found = true;
                     break;
                 }
+            }
+            if (!found) {
+                orders.add(0, new Order(cleanId, "Dairy Pack", LocalDate.now().toString(), 0.0, cleanStatus));
+            }
+            if (activeInstance != null) {
+                activeInstance.displayOrders();
             }
         };
 
@@ -131,10 +157,21 @@ public class MyOrders {
         }
     }
 
+    private static boolean isPaidOrConfirmedStatus(String status) {
+        if (status == null) return false;
+        String s = status.trim().toUpperCase();
+        return "PAID".equals(s)
+                || "CONFIRMED".equals(s)
+                || "SUCCESSFUL".equals(s)
+                || "WAITING_TRANSPORT".equals(s)
+                || "SCHEDULED_PICKUP".equals(s)
+                || "DELIVERED".equals(s);
+    }
+
     private void applyPendingUpdates() {
         for (Order order : orders) {
             String pending = PENDING_STATUS_UPDATES.get(order.orderId);
-            if (pending != null && !"Cancelled".equalsIgnoreCase(order.status)) {
+            if (pending != null && !isPaidOrConfirmedStatus(order.status)) {
                 order.status = pending;
             }
         }
@@ -164,7 +201,7 @@ public class MyOrders {
 
         Label subtitle = new Label("View and manage your dairy product orders synced with Firestore.");
         subtitle.setFont(Font.font(FONT_FAMILY, 13.5));
-        subtitle.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-font-size: 13.5px; -fx-text-fill: " + TEXT_MUTED + ";");
+        subtitle.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-text-fill: " + TEXT_MUTED + "; -fx-font-size: 13.5px;");
 
         VBox titleBox = new VBox(6, eyebrow, title, subtitle);
 
@@ -320,15 +357,23 @@ public class MyOrders {
                         double total = FirestoreProductService.getNum(fields, "totalAmount");
                         if (total <= 0) total = FirestoreProductService.getNum(fields, "amount");
 
+                        String paymentStatus = FirestoreProductService.getStr(fields, "paymentStatus");
                         String status = FirestoreProductService.getStr(fields, "orderStatus");
                         if (status.isBlank()) status = FirestoreProductService.getStr(fields, "status");
+                        if ("Paid".equalsIgnoreCase(paymentStatus) && (status.isBlank() || "Pending".equalsIgnoreCase(status))) {
+                            status = "Paid";
+                        }
                         if (status.isBlank()) status = "Pending";
 
                         String dateStr = parseDate(FirestoreProductService.getStr(fields, "createdAt")).toString();
 
-                        String pendingOverride = PENDING_STATUS_UPDATES.get(orderId);
-                        if (pendingOverride != null && !"Cancelled".equalsIgnoreCase(status)) {
-                            status = pendingOverride;
+                        if (isPaidOrConfirmedStatus(status)) {
+                            PENDING_STATUS_UPDATES.remove(orderId);
+                        } else {
+                            String pendingOverride = PENDING_STATUS_UPDATES.get(orderId);
+                            if (pendingOverride != null && !"Cancelled".equalsIgnoreCase(status)) {
+                                status = pendingOverride;
+                            }
                         }
 
                         merged.put(orderId, new Order(orderId, products, dateStr, total, status));
@@ -337,7 +382,12 @@ public class MyOrders {
                 }
 
                 for (Order local : localSnapshot) {
-                    merged.putIfAbsent(local.orderId, local);
+                    Order existing = merged.get(local.orderId);
+                    if (existing == null) {
+                        merged.put(local.orderId, local);
+                    } else if (isPaidOrConfirmedStatus(local.status) && !isPaidOrConfirmedStatus(existing.status)) {
+                        existing.status = local.status;
+                    }
                 }
 
                 return new ArrayList<>(merged.values());
@@ -440,12 +490,15 @@ public class MyOrders {
         String displayProducts = (order.products == null || order.products.isBlank()) ? "Dairy Pack" : order.products;
         String displayStatus = (order.status == null || order.status.isBlank()) ? "Pending" : order.status;
 
+        boolean isPaidOrConfirmed = isPaidOrConfirmedStatus(displayStatus);
+        String badgeText = "WAITING_TRANSPORT".equalsIgnoreCase(displayStatus)
+                ? "Paid • Waiting Transport"
+                : displayStatus;
+
         String cardBg;
         if ("Cancelled".equalsIgnoreCase(displayStatus)) {
             cardBg = "linear-gradient(to right, #FFF2F2, #FFE8EC)";
-        } else if ("Confirmed".equalsIgnoreCase(displayStatus)
-                || "CONFIRMED".equalsIgnoreCase(displayStatus)
-                || "Paid".equalsIgnoreCase(displayStatus)) {
+        } else if (isPaidOrConfirmed) {
             cardBg = "linear-gradient(to right, #E6F8EE, #F3FBF6)";
         } else {
             String[] pendingGradients = {
@@ -472,7 +525,7 @@ public class MyOrders {
         orderId.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 17));
         orderId.setStyle("-fx-font-family: '" + FONT_FAMILY + "'; -fx-text-fill: " + FOREST_GREEN + "; -fx-font-weight: bold; -fx-font-size: 17px;");
 
-        Label status = new Label(displayStatus);
+        Label status = new Label(badgeText);
         status.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 12));
         if ("Cancelled".equalsIgnoreCase(displayStatus)) {
             status.setStyle(
@@ -484,9 +537,7 @@ public class MyOrders {
                     "-fx-padding: 5 12;" +
                     "-fx-background-radius: 999;"
             );
-        } else if ("Confirmed".equalsIgnoreCase(displayStatus)
-                || "CONFIRMED".equalsIgnoreCase(displayStatus)
-                || "Paid".equalsIgnoreCase(displayStatus)) {
+        } else if (isPaidOrConfirmed) {
             status.setStyle(
                     "-fx-font-family: '" + FONT_FAMILY + "';" +
                     "-fx-background-color: #B9ECCE;" +

@@ -1,5 +1,7 @@
 package com.example.View.Customer;
 
+import com.example.Controller.AuthController;
+import com.example.Controller.FirestoreProductService;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -8,18 +10,19 @@ import javafx.scene.control.*;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -34,24 +37,22 @@ public class MyCart {
     private static final String GREEN_DARK = "#103828";
     private static final String GREEN_MID = "#197a57";
 
-    // Strictly 2 alternating colors for cart item boxes
     private static final String[][] ITEM_CARD_PALETTES = {
             {"#e3f5ec", "#0f5c3e", "#9ed5bc"},
             {"#fff6e0", "#8a5a08", "#e5cb94"}
     };
 
     private static final BigDecimal TRANSPORT_RATE = new BigDecimal("0.20");
-
-    // Cart session साठी one-time locked transport fee (quantity वाढवली तरी बदलणार नाही)
     private static BigDecimal lockedTransportFee = null;
 
-    private static final String PROJECT_ID = "mydairyfarm-f9925";
-    private static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";
+    private static final String PROJECT_ID = "dairyfarm-superx";
+    private static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwEY";
     private static final String FIRESTORE_BASE =
             "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
             "/databases/(default)/documents";
 
     private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final FirestoreProductService firestoreService = new FirestoreProductService();
 
     private VBox content;
     private VBox cartItemsBox;
@@ -69,12 +70,10 @@ public class MyCart {
     }
 
     private void createPage() {
-
         content = new VBox(22);
         content.setPadding(new Insets(28, 32, 36, 32));
         content.setStyle("-fx-background-color: " + PAGE_BG + "; -fx-font-family: " + FONT_FAMILY + ";");
 
-        // 1. Colorful Header Box for My Cart
         Label eyebrow = new Label("MY DAIRY FARM  •  SHOPPING BAG");
         eyebrow.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
@@ -116,10 +115,8 @@ public class MyCart {
         headerBox.setEffect(softShadow());
         attachPopHover(headerBox);
 
-        // 2. Cart Items Container
         cartItemsBox = new VBox(14);
 
-        // 3. Colorful Order Summary Box
         VBox summaryBox = new VBox(12);
         summaryBox.setPadding(new Insets(22, 26, 24, 26));
         summaryBox.setStyle(
@@ -182,17 +179,11 @@ public class MyCart {
                 checkoutButton
         );
 
-        content.getChildren().addAll(
-                headerBox,
-                cartItemsBox,
-                summaryBox
-        );
-
+        content.getChildren().addAll(headerBox, cartItemsBox, summaryBox);
         refreshCart();
     }
 
     private void refreshCart() {
-
         cartItemsBox.getChildren().clear();
 
         if (BrowseProducts.cartItems.isEmpty()) {
@@ -230,7 +221,6 @@ public class MyCart {
     }
 
     private HBox createCartItem(BrowseProducts.CartItem item, int index) {
-
         String[] palette = ITEM_CARD_PALETTES[index % ITEM_CARD_PALETTES.length];
         double unitFarmerPrice = round2(item.getPrice());
         double lineFarmerTotal = round2(unitFarmerPrice * Math.max(0, item.getQuantity()));
@@ -341,14 +331,7 @@ public class MyCart {
             refreshCart();
         });
 
-        card.getChildren().addAll(
-                details,
-                spacer,
-                quantityBox,
-                itemTotal,
-                remove
-        );
-
+        card.getChildren().addAll(details, spacer, quantityBox, itemTotal, remove);
         return card;
     }
 
@@ -450,8 +433,6 @@ public class MyCart {
         }
 
         BigDecimal farmerRounded = farmerSubtotal.setScale(2, RoundingMode.HALF_UP);
-
-        // पहिल्यांदा cart मोजतानाच 20% fee lock करायचा; नंतर quantity वाढली तरी तोच राहील
         if (lockedTransportFee == null) {
             lockedTransportFee = farmerRounded.multiply(TRANSPORT_RATE)
                     .setScale(2, RoundingMode.HALF_UP);
@@ -469,14 +450,12 @@ public class MyCart {
 
     private void updateTotal() {
         OrderTotals totals = calculateOrderTotals(BrowseProducts.cartItems);
-
         farmerSubtotalLabel.setText("Farmer Subtotal (100%): ₹" + String.format("%.2f", totals.farmerAmount));
         transportFeeLabel.setText("Transport Fee (One-time 20%): ₹" + String.format("%.2f", totals.transportAmount));
         totalLabel.setText("Total: ₹" + String.format("%.2f", totals.totalAmount));
     }
 
     private void placeOrder() {
-
         if (BrowseProducts.cartItems.isEmpty()) {
             showAlert("Your cart is empty. Please add products first.");
             return;
@@ -490,10 +469,8 @@ public class MyCart {
             double unitFarmerPrice = round2(item.getPrice());
             double lineFarmerTotal = round2(unitFarmerPrice * Math.max(0, item.getQuantity()));
 
-            orderDetails.append(item.getName())
-                    .append(" x ")
-                    .append(item.getQuantity())
-                    .append(", ");
+            if (orderDetails.length() > 0) orderDetails.append(", ");
+            orderDetails.append(item.getName()).append(" x ").append(item.getQuantity());
 
             itemsArray.put(new JSONObject()
                     .put("mapValue", new JSONObject().put("fields", new JSONObject()
@@ -511,9 +488,9 @@ public class MyCart {
         final double finalTransportAmount = totals.transportAmount;
         final double finalTotal = totals.totalAmount;
 
-        String summary = orderDetails.toString();
-        String orderId = "ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        String paymentId = "PAY-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        final String summary = orderDetails.toString();
+        final String orderId = "ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        final String paymentId = "PAY-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
 
         checkoutButton.setDisable(true);
         checkoutButton.setText("Placing Order...");
@@ -521,8 +498,21 @@ public class MyCart {
         Task<Boolean> task = new Task<>() {
             @Override
             protected Boolean call() throws Exception {
+                String uid = AuthController.Session.getUid() == null ? "" : AuthController.Session.getUid();
+                String customerName = AuthController.Session.getName();
+                if (customerName == null || customerName.isBlank()) {
+                    customerName = AuthController.Session.getEmail();
+                }
+                if (customerName == null || customerName.isBlank()) {
+                    customerName = "Customer";
+                }
+                String now = Instant.now().toString();
+                String today = LocalDate.now().toString();
+
                 boolean orderOk = upsertDocument("orders", orderId, new JSONObject()
                         .put("orderId", new JSONObject().put("stringValue", orderId))
+                        .put("customerUid", new JSONObject().put("stringValue", uid))
+                        .put("customerName", new JSONObject().put("stringValue", customerName))
                         .put("summary", new JSONObject().put("stringValue", summary))
                         .put("farmerAmount", new JSONObject().put("doubleValue", finalFarmerAmount))
                         .put("transportAmount", new JSONObject().put("doubleValue", finalTransportAmount))
@@ -532,38 +522,41 @@ public class MyCart {
                         .put("orderStatus", new JSONObject().put("stringValue", "PENDING_PAYMENT"))
                         .put("paymentStatus", new JSONObject().put("stringValue", "Pending"))
                         .put("transportPayoutStatus", new JSONObject().put("stringValue", "PENDING"))
+                        .put("date", new JSONObject().put("stringValue", today))
                         .put("items", new JSONObject().put("arrayValue", new JSONObject().put("values", itemsArray)))
-                        .put("createdAt", new JSONObject().put("stringValue", Instant.now().toString())));
+                        .put("createdAt", new JSONObject().put("stringValue", now)));
 
                 boolean paymentOk = upsertDocument("payments", paymentId, new JSONObject()
                         .put("paymentId", new JSONObject().put("stringValue", paymentId))
                         .put("orderId", new JSONObject().put("stringValue", orderId))
+                        .put("customerUid", new JSONObject().put("stringValue", uid))
                         .put("farmerAmount", new JSONObject().put("doubleValue", finalFarmerAmount))
                         .put("transportAmount", new JSONObject().put("doubleValue", finalTransportAmount))
                         .put("amount", new JSONObject().put("doubleValue", finalTotal))
                         .put("status", new JSONObject().put("stringValue", "Pending"))
-                        .put("createdAt", new JSONObject().put("stringValue", Instant.now().toString())));
+                        .put("date", new JSONObject().put("stringValue", today))
+                        .put("createdAt", new JSONObject().put("stringValue", now)));
 
-                String farmerNotifId = "NOTIF-FARMER-" + orderId;
-                upsertDocument("notifications", farmerNotifId, new JSONObject()
+                upsertDocument("notifications", "NOTIF-FARMER-" + orderId, new JSONObject()
                         .put("targetRole", new JSONObject().put("stringValue", "FARMER"))
                         .put("orderId", new JSONObject().put("stringValue", orderId))
                         .put("type", new JSONObject().put("stringValue", "NEW_ORDER_PENDING_PAYMENT"))
                         .put("message", new JSONObject().put("stringValue",
                                 "New order " + orderId + " placed — Farmer share ₹" + String.format("%.2f", finalFarmerAmount) + "."))
                         .put("read", new JSONObject().put("booleanValue", false))
-                        .put("createdAt", new JSONObject().put("stringValue", Instant.now().toString())));
+                        .put("createdAt", new JSONObject().put("stringValue", now)));
 
-                String transportNotifId = "NOTIF-TRANSPORT-" + orderId;
-                upsertDocument("notifications", transportNotifId, new JSONObject()
+                upsertDocument("notifications", "NOTIF-TRANSPORT-" + orderId, new JSONObject()
                         .put("targetRole", new JSONObject().put("stringValue", "TRANSPORT"))
                         .put("orderId", new JSONObject().put("stringValue", orderId))
                         .put("type", new JSONObject().put("stringValue", "TRANSPORT_FEE_QUEUED"))
                         .put("message", new JSONObject().put("stringValue",
                                 "Order " + orderId + " one-time transport fee (20%): ₹" + String.format("%.2f", finalTransportAmount) + "."))
                         .put("read", new JSONObject().put("booleanValue", false))
-                        .put("createdAt", new JSONObject().put("stringValue", Instant.now().toString())));
+                        .put("createdAt", new JSONObject().put("stringValue", now)));
 
+                firestoreService.invalidateCache("orders");
+                firestoreService.invalidateCache("payments");
                 return orderOk && paymentOk;
             }
         };
@@ -573,6 +566,7 @@ public class MyCart {
             checkoutButton.setText("✓   Place Order");
 
             MyOrders.addOrder(summary, finalTotal);
+            MyOrders.updateOrderStatus(orderId, "PENDING_PAYMENT");
             Payments.addPayment(paymentId, orderId, finalTotal, "Pending");
 
             BrowseProducts.clearCartInFirestoreAsync(snapshot);
@@ -595,6 +589,7 @@ public class MyCart {
             checkoutButton.setText("✓   Place Order");
 
             MyOrders.addOrder(summary, finalTotal);
+            MyOrders.updateOrderStatus(orderId, "PENDING_PAYMENT");
             Payments.addPayment(paymentId, orderId, finalTotal, "Pending");
 
             BrowseProducts.cartItems.clear();
@@ -615,15 +610,24 @@ public class MyCart {
         return BigDecimal.valueOf(Math.max(0.0, value)).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
+    private static String encode(String s) {
+        return URLEncoder.encode(s.trim(), StandardCharsets.UTF_8);
+    }
+
     private boolean upsertDocument(String collection, String docId, JSONObject fields) throws Exception {
         JSONObject body = new JSONObject().put("fields", fields);
-        HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create(FIRESTORE_BASE + "/" + collection + "/" + docId + "?key=" + API_KEY))
+        String url = FIRESTORE_BASE + "/" + encode(collection) + "/" + encode(docId) + "?key=" + API_KEY;
+        HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(url))
                 .header("Content-Type", "application/json")
-                .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString()))
-                .build();
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString()));
 
-        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        String token = AuthController.Session.getIdToken();
+        if (token != null && !token.isBlank()) {
+            reqBuilder.header("Authorization", "Bearer " + token);
+        }
+
+        HttpResponse<String> resp = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
             System.out.println("Firestore " + collection + " error: " + resp.statusCode() + " -> " + resp.body());
             return false;
