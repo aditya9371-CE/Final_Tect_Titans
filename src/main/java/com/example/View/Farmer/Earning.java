@@ -1,6 +1,7 @@
 package com.example.View.Farmer;
 
 import com.example.Controller.AuthController;
+import com.example.Controller.FirestoreProductService;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
@@ -16,15 +17,20 @@ import javafx.scene.paint.Color;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 public class Earning {
 
@@ -39,21 +45,12 @@ public class Earning {
     private static final String TEXT = "#1c3326";
     private static final String MUTED = "#55685d";
 
-    private static final String PROJECT_ID = "mydairyfarm-f9925";
-    private static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";
-    private static final String FIRESTORE_BASE =
-            "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
-            "/databases/(default)/documents";
-
-    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(15))
-            .build();
+    private final FirestoreProductService firestoreService = new FirestoreProductService();
 
     private Label revenueValue;
     private Label expenseValue;
     private Label profitValue;
     private Label ordersValue;
-    private Label profitChange;
     private Label syncStatusLabel;
 
     private LineChart<String, Number> revenueChart;
@@ -63,9 +60,8 @@ public class Earning {
     private ComboBox<String> periodBox;
     private VBox transactionList;
 
-    private double remoteEarningsSum = 0.0;
-    private int remoteEarningsCount = 0;
     private final List<EarningEntry> remoteEntries = new ArrayList<>();
+    private final List<PaidOrder> remoteOrders = new ArrayList<>();
 
     public Parent getContent() {
 
@@ -183,7 +179,7 @@ public class Earning {
 
         VBox filterText = new VBox(3);
         Label filterTitle = headingLabel("Financial Overview");
-        Label filterSubtitle = mutedLabel("Includes live paid customer orders from Firestore.");
+        Label filterSubtitle = mutedLabel("Totals use this farmer's paid orders and recorded manufacturing costs.");
         filterSubtitle.setWrapText(true);
         filterText.getChildren().addAll(filterTitle, filterSubtitle);
 
@@ -208,27 +204,26 @@ public class Earning {
 
         HBox cards = new HBox(18);
 
-        revenueValue = new Label("₹2,48,500");
-        expenseValue = new Label("₹1,12,000");
-        profitValue = new Label("₹1,36,500");
-        ordersValue = new Label("186");
-        profitChange = new Label("+12.8%");
+        revenueValue = new Label("₹0");
+        expenseValue = new Label("₹0");
+        profitValue = new Label("₹0");
+        ordersValue = new Label("0");
 
         cards.getChildren().addAll(
-                summaryCard("TOTAL REVENUE", "₹", revenueValue, "Paid customer sales",
+                summaryCard("TOTAL REVENUE", "₹", revenueValue, "Total value of paid orders",
                         "linear-gradient(to bottom right, #e1f7ec, #c5ebd9)", "#0b6b45", "#ffffff"),
-                summaryCard("TOTAL EXPENSES", "↘", expenseValue, "Production & operating costs",
+                summaryCard("TOTAL EXPENSES", "↘", expenseValue, "Recorded manufacturing costs",
                         "linear-gradient(to bottom right, #ffece5, #fbd3c4)", "#b84423", "#ffffff"),
-                summaryCard("NET PROFIT", "↗", profitValue, "Revenue minus expenses",
+                summaryCard("NET PROFIT", "↗", profitValue, "Revenue minus recorded costs",
                         "linear-gradient(to bottom right, #fff4d6, #f9e0a2)", "#9c6309", "#ffffff"),
-                summaryCard("ORDERS SOLD", "▤", ordersValue, "Orders in selected period",
+                summaryCard("ORDERS SOLD", "▤", ordersValue, "Paid orders in selected period",
                         "linear-gradient(to bottom right, #e6f1ff, #c9e0fd)", "#18599e", "#ffffff")
         );
 
         // ================= 4. CHARTS =================
 
         CategoryAxis revenueXAxis = new CategoryAxis();
-        revenueXAxis.setLabel("Month");
+        revenueXAxis.setLabel("Period");
         NumberAxis revenueYAxis = new NumberAxis();
         revenueYAxis.setLabel("Amount (₹)");
         revenueYAxis.setForceZeroInRange(true);
@@ -249,14 +244,15 @@ public class Earning {
 
         HBox lineHeading = new HBox(10);
         lineHeading.setAlignment(Pos.CENTER_LEFT);
-        VBox lineTitleBox = new VBox(3, headingLabel("Revenue Analytics"), mutedLabel("Monthly sales and business costs"));
+        VBox lineTitleBox = new VBox(3, headingLabel("Revenue Analytics"),
+                mutedLabel("Paid order totals and recorded manufacturing costs by period."));
         Region lineSpacer = new Region();
         HBox.setHgrow(lineSpacer, Priority.ALWAYS);
         lineHeading.getChildren().addAll(lineTitleBox, lineSpacer, softBadge("FINANCIAL TREND", "#d5f2e3", "#0b6b45"));
         lineCard.getChildren().addAll(lineHeading, revenueChart);
 
         expenseChart = new PieChart();
-        expenseChart.setTitle("Expense Breakdown");
+        expenseChart.setTitle("Recorded Production Costs");
         expenseChart.setLegendVisible(true);
         expenseChart.setLabelsVisible(true);
         expenseChart.setMinHeight(330);
@@ -270,7 +266,7 @@ public class Earning {
         expenseCard.setPrefWidth(420);
         expenseCard.getChildren().addAll(
                 headingLabel("Where Money Goes"),
-                mutedLabel("Illustrative expense distribution."),
+                mutedLabel("Manufacturing costs grouped by product."),
                 expenseChart
         );
 
@@ -278,7 +274,7 @@ public class Earning {
         HBox.setHgrow(lineCard, Priority.ALWAYS);
         analyticsRow.getChildren().addAll(lineCard, expenseCard);
 
-        // Compact, Sleek Monthly Profit Bar Chart (Not overly tall or chunky)
+        // Compact net-profit chart for the selected period.
         CategoryAxis comparisonXAxis = new CategoryAxis();
         comparisonXAxis.setLabel("Period");
         NumberAxis comparisonYAxis = new NumberAxis();
@@ -286,7 +282,7 @@ public class Earning {
         comparisonYAxis.setForceZeroInRange(true);
 
         comparisonChart = new BarChart<>(comparisonXAxis, comparisonYAxis);
-        comparisonChart.setTitle("Monthly Profit Comparison");
+        comparisonChart.setTitle("Net Profit by Period");
         comparisonChart.setAnimated(false);
         comparisonChart.setLegendVisible(false);
         comparisonChart.setCategoryGap(38);
@@ -304,12 +300,12 @@ public class Earning {
         HBox barTop = new HBox(12);
         barTop.setAlignment(Pos.CENTER_LEFT);
         VBox barTitleBox = new VBox(2,
-                headingLabel("Monthly Profit"),
-                mutedLabel("Compact profit view across the selected period.")
+                headingLabel("Net Profit by Period"),
+                mutedLabel("Revenue minus recorded manufacturing costs.")
         );
         Region barSpacer = new Region();
         HBox.setHgrow(barSpacer, Priority.ALWAYS);
-        Label growthChip = softBadge("GROWTH  " + profitChange.getText(), "#fae8be", "#8a560b");
+        Label growthChip = softBadge("ACTUAL DATA", "#fae8be", "#8a560b");
         barTop.getChildren().addAll(barTitleBox, barSpacer, growthChip);
         barCard.getChildren().addAll(barTop, comparisonChart);
 
@@ -324,7 +320,7 @@ public class Earning {
         transactionHeading.setAlignment(Pos.CENTER_LEFT);
         VBox transactionTitleBox = new VBox(3,
                 headingLabel("Recent Transactions"),
-                mutedLabel("Live customer payments + recorded dairy expenses")
+                mutedLabel("Earnings and manufacturing costs recorded for your farmer account")
         );
         Region transactionSpacer = new Region();
         HBox.setHgrow(transactionSpacer, Priority.ALWAYS);
@@ -390,7 +386,7 @@ public class Earning {
         Label insightTitle = new Label("Smart Business Insight");
         insightTitle.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #6e4809;");
 
-        Label insightBody = new Label("Every payment completed by a customer in Payments updates Firestore earnings and reflects here.");
+        Label insightBody = new Label("Revenue and expenses below are calculated from your Firestore earnings and manufacturing batch records.");
         insightBody.setWrapText(true);
         insightBody.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #7a5414;");
 
@@ -426,85 +422,184 @@ public class Earning {
             syncStatusLabel.setText("●  Syncing earnings from Firestore...");
         }
 
-        Task<List<EarningEntry>> task = new Task<>() {
+        String farmerUid = AuthController.Session.getUid();
+        String farmerName = AuthController.Session.getName();
+        if (farmerUid == null || farmerUid.isBlank()) {
+            remoteEntries.clear();
+            remoteOrders.clear();
+            syncStatusLabel.setText("●  Farmer account identity is missing. Please sign in again.");
+            renderTransactions();
+            updateCharts();
+            return;
+        }
+
+        Task<FinanceSnapshot> task = new Task<>() {
             @Override
-            protected List<EarningEntry> call() throws Exception {
-                HttpRequest.Builder builder = HttpRequest.newBuilder()
-                        .uri(URI.create(FIRESTORE_BASE + "/earnings?pageSize=200&key=" + API_KEY))
-                        .timeout(Duration.ofSeconds(20))
-                        .GET();
-
-                String token = AuthController.Session.getIdToken();
-                if (token != null && !token.isBlank()) {
-                    builder.header("Authorization", "Bearer " + token);
+            protected FinanceSnapshot call() {
+                JSONArray orderDocs = firestoreService.fetchAllOrders(true);
+                JSONArray earningDocs = firestoreService.fetchEarnings();
+                JSONArray batchDocs = firestoreService.listDocuments("manufacturing_batches", 100, true);
+                if (orderDocs == null || earningDocs == null || batchDocs == null) {
+                    throw new IllegalStateException("Could not load farmer financial data from Firestore.");
                 }
 
-                HttpResponse<String> resp = HTTP_CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-                if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-                    throw new RuntimeException("HTTP " + resp.statusCode());
+                Map<String, PaidOrder> farmerPaidOrders = new HashMap<>();
+                Map<String, LocalDate> farmerOrderDates = new HashMap<>();
+                List<EarningEntry> entries = new ArrayList<>();
+                Set<String> orderRevenueKeys = new HashSet<>();
+                for (int i = 0; i < orderDocs.length(); i++) {
+                    JSONObject doc = orderDocs.optJSONObject(i);
+                    JSONObject fields = doc == null ? null : doc.optJSONObject("fields");
+                    if (fields == null || !belongsToFarmer(fields, farmerUid)) continue;
+
+                    String docId = FirestoreProductService.extractDocId(
+                            doc.optString("name", ""), "");
+                    String orderId = firstNonBlank(
+                            FirestoreProductService.getStr(fields, "orderId"),
+                            docId
+                    );
+                    if (orderId.isBlank()) continue;
+                    LocalDate orderDate = parseDate(firstNonBlank(
+                            FirestoreProductService.getStr(fields, "createdAt"),
+                            FirestoreProductService.getStr(fields, "date")
+                    ));
+                    String orderKey = orderId.toUpperCase(Locale.ROOT);
+                    farmerOrderDates.put(orderKey, orderDate);
+                    String paymentStatus = firstNonBlank(
+                            FirestoreProductService.getStr(fields, "paymentStatus"),
+                            FirestoreProductService.getStr(fields, "payment_status")
+                    );
+                    if (isPaid(paymentStatus)) {
+                        farmerPaidOrders.put(orderKey, new PaidOrder(orderDate));
+                        double orderAmount = FirestoreProductService.getNum(fields, "totalAmount");
+                        if (orderAmount <= 0.0) {
+                            orderAmount = FirestoreProductService.getNum(fields, "amount");
+                        }
+                        if (orderAmount > 0.0) {
+                            entries.add(new EarningEntry(
+                                    "Customer Order " + orderId,
+                                    "Paid order total",
+                                    orderDate,
+                                    paymentStatus,
+                                    orderAmount,
+                                    true,
+                                    "Customer Orders"
+                            ));
+                            orderRevenueKeys.add(orderKey);
+                        }
+                    }
                 }
 
-                JSONObject root = new JSONObject(resp.body());
-                JSONArray docs = root.optJSONArray("documents");
-                List<EarningEntry> list = new ArrayList<>();
-                if (docs == null) return list;
+                Set<String> earningKeys = new HashSet<>();
+                for (int i = 0; i < earningDocs.length(); i++) {
+                    JSONObject doc = earningDocs.optJSONObject(i);
+                    JSONObject fields = doc == null ? null : doc.optJSONObject("fields");
+                    if (fields == null) continue;
 
-                for (int i = 0; i < docs.length(); i++) {
-                    JSONObject doc = docs.optJSONObject(i);
-                    if (doc == null) continue;
-                    JSONObject f = doc.optJSONObject("fields");
-                    if (f == null) continue;
+                    String docId = FirestoreProductService.extractDocId(
+                            doc.optString("name", ""), "");
+                    String orderId = FirestoreProductService.getStr(fields, "orderId");
+                    if (orderId.isBlank() && docId.startsWith("ERN-")) {
+                        orderId = docId.substring("ERN-".length());
+                    }
+                    String entryFarmerUid = getOwnerUid(fields);
+                    String orderKey = orderId.toUpperCase(Locale.ROOT);
+                    boolean belongsToSignedInFarmer = !entryFarmerUid.isBlank()
+                            ? farmerUid.equals(entryFarmerUid)
+                            : farmerOrderDates.containsKey(orderKey);
+                    if (!belongsToSignedInFarmer) continue;
 
-                    String docName = doc.optString("name", "");
-                    String docId = docName.contains("/")
-                            ? docName.substring(docName.lastIndexOf('/') + 1)
-                            : "ERN-" + (i + 1);
+                    String status = firstNonBlank(FirestoreProductService.getStr(fields, "status"), "Paid");
+                    if (!isPaid(status)) continue;
+                    String uniqueKey = orderKey.isBlank() ? docId : orderKey;
+                    if (uniqueKey.isBlank() || !earningKeys.add(uniqueKey)) continue;
+                    if (orderRevenueKeys.contains(uniqueKey)) continue;
 
-                    String orderId = str(f, "orderId", docId);
-                    String status = str(f, "status", "Paid");
-                    String date = str(f, "date", LocalDate.now().toString());
-                    double amount = num(f, "amount");
-
-                    list.add(new EarningEntry(
-                            "Customer Order " + orderId,
-                            "Paid via Customer Payments",
-                            date,
+                    double amount = FirestoreProductService.getNum(fields, "amount");
+                    if (amount <= 0.0) amount = FirestoreProductService.getNum(fields, "farmerAmount");
+                    if (amount <= 0.0) continue;
+                    LocalDate entryDate = parseDate(firstNonBlank(
+                            FirestoreProductService.getStr(fields, "createdAt"),
+                            FirestoreProductService.getStr(fields, "date")
+                    ));
+                    if (entryDate == null && !orderKey.isBlank()) {
+                        entryDate = farmerOrderDates.get(orderKey);
+                    }
+                    entries.add(new EarningEntry(
+                            "Customer Order " + (orderId.isBlank() ? docId : orderId),
+                            "Recorded earnings",
+                            entryDate,
                             status,
-                            amount
+                            amount,
+                            true,
+                            "Customer Orders"
                     ));
                 }
-                return list;
+
+                for (int i = 0; i < batchDocs.length(); i++) {
+                    JSONObject doc = batchDocs.optJSONObject(i);
+                    JSONObject fields = doc == null ? null : doc.optJSONObject("fields");
+                    if (fields == null || !batchBelongsToFarmer(fields, farmerUid, farmerName)) continue;
+
+                    double cost = FirestoreProductService.getNum(fields, "productionCost");
+                    if (cost <= 0.0) continue;
+                    String product = firstNonBlank(
+                            FirestoreProductService.getStr(fields, "product"),
+                            "Manufacturing"
+                    );
+                    String batchId = firstNonBlank(
+                            FirestoreProductService.getStr(fields, "batchId"),
+                            FirestoreProductService.extractDocId(doc.optString("name", ""), "Batch")
+                    );
+                    LocalDate expenseDate = parseDate(firstNonBlank(
+                            FirestoreProductService.getStr(fields, "manufactureDate"),
+                            FirestoreProductService.getStr(fields, "createdAt"),
+                            FirestoreProductService.getStr(fields, "date")
+                    ));
+                    entries.add(new EarningEntry(
+                            product + " Batch " + batchId,
+                            "Manufacturing production cost",
+                            expenseDate,
+                            "Recorded",
+                            cost,
+                            false,
+                            product
+                    ));
+                }
+
+                entries.sort(Comparator.comparing(
+                        EarningEntry::date,
+                        Comparator.nullsLast(Comparator.reverseOrder())
+                ));
+                return new FinanceSnapshot(entries, new ArrayList<>(farmerPaidOrders.values()));
             }
         };
 
         task.setOnSucceeded(e -> {
-            List<EarningEntry> loaded = task.getValue();
+            FinanceSnapshot snapshot = task.getValue();
             remoteEntries.clear();
-            remoteEarningsSum = 0.0;
-            remoteEarningsCount = 0;
-
-            if (loaded != null) {
-                for (EarningEntry entry : loaded) {
-                    if (!"Cancelled".equalsIgnoreCase(entry.status)) {
-                        remoteEntries.add(entry);
-                        remoteEarningsSum += entry.amount;
-                        remoteEarningsCount++;
-                    }
-                }
-            }
+            remoteOrders.clear();
+            remoteEntries.addAll(snapshot.entries());
+            remoteOrders.addAll(snapshot.orders());
 
             if (syncStatusLabel != null) {
-                syncStatusLabel.setText("●  Synced " + remoteEarningsCount
-                        + " paid orders (+₹" + formatMoney(remoteEarningsSum) + ")");
+                syncStatusLabel.setText("●  Loaded " + remoteOrders.size()
+                        + " paid orders and " + remoteEntries.size()
+                        + " earnings / expense records for your farm.");
             }
-
             renderTransactions();
             updateCharts();
         });
 
         task.setOnFailed(e -> {
+            remoteEntries.clear();
+            remoteOrders.clear();
+            Throwable error = task.getException();
             if (syncStatusLabel != null) {
-                syncStatusLabel.setText("●  Offline • Showing baseline figures.");
+                syncStatusLabel.setText("●  Could not load financial data: "
+                        + (error == null || error.getMessage() == null
+                        ? "Firestore request failed."
+                        : error.getMessage()));
             }
             renderTransactions();
             updateCharts();
@@ -519,41 +614,92 @@ public class Earning {
         if (transactionList == null) return;
         transactionList.getChildren().clear();
 
+        List<PeriodBucket> buckets = createBuckets(periodBox.getValue(), LocalDate.now());
         int idx = 0;
         for (EarningEntry entry : remoteEntries) {
+            if (entry.date() == null || !isInPeriod(entry.date(), buckets)) continue;
             transactionList.getChildren().add(transactionStrip(
-                    entry.title,
-                    entry.detail,
-                    entry.date,
-                    entry.status,
-                    "+₹" + formatMoney(entry.amount),
-                    true,
+                    entry.title(),
+                    entry.detail(),
+                    entry.date().format(DateTimeFormatter.ofPattern("dd MMM yyyy")),
+                    entry.status(),
+                    (entry.income() ? "+₹" : "-₹") + formatMoney(entry.amount()),
+                    entry.income(),
                     idx++
             ));
         }
 
-        transactionList.getChildren().addAll(
-                transactionStrip("Fresh Milk Sale", "Customer Order", "24 Oct 2026", "Received", "+₹2,400", true, idx++),
-                transactionStrip("Paneer Production", "Manufacturing Cost", "23 Oct 2026", "Recorded", "-₹850", false, idx++),
-                transactionStrip("Ghee Sale", "Customer Order", "22 Oct 2026", "Paid", "+₹3,600", true, idx++),
-                transactionStrip("Packaging Supplies", "Operating Expense", "21 Oct 2026", "Recorded", "-₹620", false, idx++),
-                transactionStrip("Curd Sale", "Customer Order", "20 Oct 2026", "Received", "+₹1,450", true, idx)
+        if (idx == 0) {
+            Label empty = mutedLabel("No earnings or manufacturing expenses recorded for this period.");
+            empty.setWrapText(true);
+            empty.setPadding(new Insets(18));
+            transactionList.getChildren().add(empty);
+        }
+    }
+
+    private boolean belongsToFarmer(JSONObject fields, String farmerUid) {
+        String ownerUid = getOwnerUid(fields);
+        if (!ownerUid.isBlank()) return farmerUid.equals(ownerUid);
+
+        JSONObject itemsField = fields.optJSONObject("items");
+        JSONObject arrayValue = itemsField == null ? null : itemsField.optJSONObject("arrayValue");
+        JSONArray values = arrayValue == null ? null : arrayValue.optJSONArray("values");
+        if (values == null) return false;
+        for (int i = 0; i < values.length(); i++) {
+            JSONObject item = values.optJSONObject(i);
+            JSONObject mapValue = item == null ? null : item.optJSONObject("mapValue");
+            JSONObject itemFields = mapValue == null ? null : mapValue.optJSONObject("fields");
+            if (itemFields != null && farmerUid.equals(getOwnerUid(itemFields))) return true;
+        }
+        return false;
+    }
+
+    private boolean batchBelongsToFarmer(JSONObject fields, String farmerUid, String farmerName) {
+        String ownerUid = getOwnerUid(fields);
+        if (!ownerUid.isBlank()) return farmerUid.equals(ownerUid);
+        String batchFarmerName = FirestoreProductService.getStr(fields, "farmer");
+        return farmerName != null && !farmerName.isBlank()
+                && farmerName.trim().equalsIgnoreCase(batchFarmerName.trim());
+    }
+
+    private static String getOwnerUid(JSONObject fields) {
+        return firstNonBlank(
+                FirestoreProductService.getStr(fields, "farmerUid"),
+                FirestoreProductService.getStr(fields, "farmerId"),
+                FirestoreProductService.getStr(fields, "ownerUid"),
+                FirestoreProductService.getStr(fields, "createdByUid")
         );
     }
 
-    private static String str(JSONObject f, String key, String def) {
-        JSONObject o = f.optJSONObject(key);
-        if (o == null) return def;
-        String val = o.optString("stringValue", "");
-        return val.isBlank() ? def : val;
+    private static boolean isPaid(String status) {
+        return "PAID".equalsIgnoreCase(status)
+                || "SUCCESS".equalsIgnoreCase(status)
+                || "RECEIVED".equalsIgnoreCase(status)
+                || "COMPLETED".equalsIgnoreCase(status);
     }
 
-    private static double num(JSONObject f, String key) {
-        JSONObject o = f.optJSONObject(key);
-        if (o == null) return 0.0;
-        if (o.has("doubleValue")) return o.optDouble("doubleValue", 0.0);
-        if (o.has("integerValue")) return o.optLong("integerValue", 0L);
-        return 0.0;
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value.trim();
+        }
+        return "";
+    }
+
+    private static LocalDate parseDate(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (Exception ignored) {
+            try {
+                return Instant.parse(value.trim()).atZone(ZoneId.systemDefault()).toLocalDate();
+            } catch (Exception ignoredAgain) {
+                try {
+                    return OffsetDateTime.parse(value.trim()).toLocalDate();
+                } catch (Exception ignoredDate) {
+                    return null;
+                }
+            }
+        }
     }
 
     private String formatMoney(double val) {
@@ -634,63 +780,46 @@ public class Earning {
     }
 
     private void updateCharts() {
-        String selected = periodBox.getValue();
+        List<PeriodBucket> buckets = createBuckets(periodBox.getValue(), LocalDate.now());
+        double[] revenues = new double[buckets.size()];
+        double[] expenses = new double[buckets.size()];
+        double totalRevenue = 0.0;
+        double totalExpenses = 0.0;
+        Map<String, Double> expenseByProduct = new HashMap<>();
 
-        String[] months;
-        double[] revenue;
-        double[] expenses;
-        double[] orders;
-
-        double baseRevenue;
-        double baseExpense;
-        int baseOrders;
-
-        if ("Last 7 Days".equals(selected)) {
-            months = new String[]{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
-            revenue = new double[]{4200, 5100, 3900, 6400, 5800, 7200, 6100};
-            expenses = new double[]{2100, 2700, 1800, 3100, 2600, 3300, 2900};
-            orders = new double[]{12, 15, 10, 18, 16, 22, 19};
-            baseRevenue = 38700; baseExpense = 18500; baseOrders = 112;
-        } else if ("Last 30 Days".equals(selected)) {
-            months = new String[]{"Week 1", "Week 2", "Week 3", "Week 4"};
-            revenue = new double[]{28500, 32400, 29700, 36900};
-            expenses = new double[]{13500, 14800, 13200, 15900};
-            orders = new double[]{85, 92, 88, 104};
-            baseRevenue = 127500; baseExpense = 57400; baseOrders = 369;
-        } else if ("This Year".equals(selected)) {
-            months = new String[]{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-            revenue = new double[]{32000, 35000, 38000, 36000, 41000, 43000, 45000, 47000, 44000, 49500, 52000, 56000};
-            expenses = new double[]{15000, 16500, 17000, 16000, 18500, 19000, 20000, 21000, 19800, 22000, 23500, 25000};
-            orders = new double[]{90, 95, 105, 98, 110, 118, 120, 126, 119, 135, 142, 150};
-            baseRevenue = 513500; baseExpense = 233800; baseOrders = 1408;
-        } else {
-            months = new String[]{"May", "Jun", "Jul", "Aug", "Sep", "Oct"};
-            revenue = new double[]{32000, 36500, 39000, 41500, 44000, 45500};
-            expenses = new double[]{15000, 16500, 17000, 19000, 20500, 21000};
-            orders = new double[]{95, 108, 116, 125, 137, 145};
-            baseRevenue = 248500; baseExpense = 112000; baseOrders = 186;
+        for (EarningEntry entry : remoteEntries) {
+            if (entry.date() == null) continue;
+            for (int i = 0; i < buckets.size(); i++) {
+                if (!buckets.get(i).contains(entry.date())) continue;
+                if (entry.income()) {
+                    revenues[i] += entry.amount();
+                    totalRevenue += entry.amount();
+                } else {
+                    expenses[i] += entry.amount();
+                    totalExpenses += entry.amount();
+                    expenseByProduct.merge(entry.category(), entry.amount(), Double::sum);
+                }
+                break;
+            }
         }
 
-        double totalRev = baseRevenue + remoteEarningsSum;
-        double totalProfit = totalRev - baseExpense;
-        int totalOrders = baseOrders + remoteEarningsCount;
+        long paidOrdersInPeriod = remoteOrders.stream()
+                .filter(order -> order.date() != null && isInPeriod(order.date(), buckets))
+                .count();
 
-        revenueValue.setText("₹" + formatMoney(totalRev));
-        expenseValue.setText("₹" + formatMoney(baseExpense));
-        profitValue.setText("₹" + formatMoney(totalProfit));
-        ordersValue.setText(String.format("%,d", totalOrders));
-        profitChange.setText("+12.8%");
+        revenueValue.setText("₹" + formatMoney(totalRevenue));
+        expenseValue.setText("₹" + formatMoney(totalExpenses));
+        profitValue.setText("₹" + formatMoney(totalRevenue - totalExpenses));
+        ordersValue.setText(String.format("%,d", paidOrdersInPeriod));
 
         revenueChart.getData().clear();
         XYChart.Series<String, Number> revenueSeries = new XYChart.Series<>();
         revenueSeries.setName("Revenue");
         XYChart.Series<String, Number> expenseSeries = new XYChart.Series<>();
         expenseSeries.setName("Expenses");
-
-        for (int i = 0; i < months.length; i++) {
-            double monthRev = revenue[i] + (i == months.length - 1 ? remoteEarningsSum : 0);
-            revenueSeries.getData().add(new XYChart.Data<>(months[i], monthRev));
-            expenseSeries.getData().add(new XYChart.Data<>(months[i], expenses[i]));
+        for (int i = 0; i < buckets.size(); i++) {
+            revenueSeries.getData().add(new XYChart.Data<>(buckets.get(i).label(), revenues[i]));
+            expenseSeries.getData().add(new XYChart.Data<>(buckets.get(i).label(), expenses[i]));
         }
         revenueChart.getData().addAll(revenueSeries, expenseSeries);
 
@@ -699,9 +828,9 @@ public class Earning {
         profitSeries.setName("Net Profit");
         String[] barColors = {"#0e7a52", "#1b64b0", "#c47d12", "#6d2eb0", "#0d7d77", "#b84423"};
 
-        for (int i = 0; i < months.length; i++) {
-            double monthRev = revenue[i] + (i == months.length - 1 ? remoteEarningsSum : 0);
-            XYChart.Data<String, Number> d = new XYChart.Data<>(months[i], monthRev - expenses[i]);
+        for (int i = 0; i < buckets.size(); i++) {
+            XYChart.Data<String, Number> d = new XYChart.Data<>(
+                    buckets.get(i).label(), revenues[i] - expenses[i]);
             profitSeries.getData().add(d);
         }
         comparisonChart.getData().add(profitSeries);
@@ -721,13 +850,13 @@ public class Earning {
             applyChartPalette();
         });
 
-        PieChart.Data d1 = new PieChart.Data("Milk & Raw Materials", 40);
-        PieChart.Data d2 = new PieChart.Data("Packaging", 18);
-        PieChart.Data d3 = new PieChart.Data("Transport", 16);
-        PieChart.Data d4 = new PieChart.Data("Labour", 14);
-        PieChart.Data d5 = new PieChart.Data("Other", 12);
-
-        expenseChart.setData(FXCollections.observableArrayList(d1, d2, d3, d4, d5));
+        List<PieChart.Data> expenseData = expenseByProduct.entrySet().stream()
+                .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
+                .map(entry -> new PieChart.Data(
+                        entry.getKey() + " (₹" + formatMoney(entry.getValue()) + ")",
+                        entry.getValue()))
+                .toList();
+        expenseChart.setData(FXCollections.observableArrayList(expenseData));
 
         String[] pieColors = {"#0e7a52", "#d98218", "#1b64b0", "#6d2eb0", "#c24b3a"};
         Platform.runLater(() -> {
@@ -738,6 +867,55 @@ public class Earning {
                 }
             }
         });
+        renderTransactions();
+    }
+
+    private List<PeriodBucket> createBuckets(String selectedPeriod, LocalDate today) {
+        List<PeriodBucket> buckets = new ArrayList<>();
+        if ("Last 7 Days".equals(selectedPeriod)) {
+            LocalDate start = today.minusDays(6);
+            for (int i = 0; i < 7; i++) {
+                LocalDate day = start.plusDays(i);
+                buckets.add(new PeriodBucket(
+                        day.format(DateTimeFormatter.ofPattern("EEE d")),
+                        day,
+                        day.plusDays(1)
+                ));
+            }
+        } else if ("Last 30 Days".equals(selectedPeriod)) {
+            LocalDate start = today.minusDays(29);
+            for (int i = 0; i < 30; i += 7) {
+                LocalDate bucketStart = start.plusDays(i);
+                LocalDate bucketEnd = bucketStart.plusDays(7);
+                if (bucketEnd.isAfter(today.plusDays(1))) bucketEnd = today.plusDays(1);
+                buckets.add(new PeriodBucket("Week " + (i / 7 + 1), bucketStart, bucketEnd));
+            }
+        } else if ("This Year".equals(selectedPeriod)) {
+            YearMonth month = YearMonth.of(today.getYear(), 1);
+            for (int i = 0; i < 12; i++) {
+                YearMonth current = month.plusMonths(i);
+                buckets.add(new PeriodBucket(
+                        current.format(DateTimeFormatter.ofPattern("MMM")),
+                        current.atDay(1),
+                        current.plusMonths(1).atDay(1)
+                ));
+            }
+        } else {
+            YearMonth start = YearMonth.from(today).minusMonths(5);
+            for (int i = 0; i < 6; i++) {
+                YearMonth current = start.plusMonths(i);
+                buckets.add(new PeriodBucket(
+                        current.format(DateTimeFormatter.ofPattern("MMM yy")),
+                        current.atDay(1),
+                        current.plusMonths(1).atDay(1)
+                ));
+            }
+        }
+        return buckets;
+    }
+
+    private boolean isInPeriod(LocalDate date, List<PeriodBucket> buckets) {
+        return buckets.stream().anyMatch(bucket -> bucket.contains(date));
     }
 
     private void applyChartPalette() {
@@ -936,5 +1114,23 @@ public class Earning {
         return shadow;
     }
 
-    private record EarningEntry(String title, String detail, String date, String status, double amount) { }
+    private record EarningEntry(
+            String title,
+            String detail,
+            LocalDate date,
+            String status,
+            double amount,
+            boolean income,
+            String category
+    ) { }
+
+    private record PaidOrder(LocalDate date) { }
+
+    private record FinanceSnapshot(List<EarningEntry> entries, List<PaidOrder> orders) { }
+
+    private record PeriodBucket(String label, LocalDate start, LocalDate end) {
+        private boolean contains(LocalDate date) {
+            return !date.isBefore(start) && date.isBefore(end);
+        }
+    }
 }

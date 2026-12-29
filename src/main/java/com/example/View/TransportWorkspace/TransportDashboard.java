@@ -63,11 +63,10 @@ public class TransportDashboard extends Application {
 
     private static final String NEW_REQUESTS_HEADER =
             "1. Today's New Requests (Product Cards — Accept or Reject)";
-    private static final String DEFAULT_START_LOCATION = "Kothrud, Pune, Maharashtra";
     private static final String CLOUDINARY_CLOUD_NAME = "bxg4iebl";
 
-    private static final String PROJECT_ID = "mydairyfarm-f9925";
-    private static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";
+    private static final String PROJECT_ID = "dairyfarm-superx";
+    private static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwE";
     private static final String FIRESTORE_BASE =
             "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
             "/databases/(default)/documents";
@@ -233,6 +232,9 @@ public class TransportDashboard extends Application {
         heading.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-fill: #bae6fd;");
 
         Button dashboard = navButton("▦", "Dashboard");
+        Button myOrders = navButton("📦", "My Orders");
+        Button ordersHistory = navButton("◷", "Orders History");
+        Button wallet = navButton("₹", "Wallet");
         Button profile = navButton("👤", "Profile");
 
         Region spacer = new Region();
@@ -252,7 +254,7 @@ public class TransportDashboard extends Application {
             redirectToHome();
         });
 
-        VBox sideNav = new VBox(10, profileHeader, divider, heading, dashboard, profile, spacer, logoutBtn);
+        VBox sideNav = new VBox(10, profileHeader, divider, heading, dashboard, myOrders, ordersHistory, wallet, profile, spacer, logoutBtn);
         sideNav.setAlignment(Pos.TOP_LEFT);
         sideNav.setPadding(new Insets(22, 16, 22, 16));
         sideNav.setPrefWidth(275);
@@ -431,13 +433,22 @@ public class TransportDashboard extends Application {
     private void navigate(String pageName) {
         switch (pageName) {
             case "Dashboard" -> root.setCenter(getDashboardPage());
+            case "My Orders" -> root.setCenter(new MyOrdersPage("", () -> {
+                invalidateAndReload();
+                navigateAndSelect("Dashboard");
+            }).getContent());
+            case "Orders History" -> root.setCenter(new MyOrdersPage("", () -> {
+                invalidateAndReload();
+                navigateAndSelect("Dashboard");
+            }, true).getContent());
+            case "Wallet" -> root.setCenter(new TransportWalletPage().getContent());
             case "Profile" -> root.setCenter(new TransportProfilePage().getContent());
             default -> root.setCenter(getDashboardPage());
         }
     }
 
-    private void openAcceptedRequestPage(String orderId) {
-        AcceptedRequestPage nextPage = new AcceptedRequestPage(
+    private void openMyOrdersPage(String orderId) {
+        MyOrdersPage nextPage = new MyOrdersPage(
                 orderId,
                 () -> {
                     invalidateAndReload();
@@ -445,6 +456,8 @@ public class TransportDashboard extends Application {
                 }
         );
         root.setCenter(nextPage.getContent());
+        Button myOrdersBtn = navButtons.get("My Orders");
+        if (myOrdersBtn != null) selectButton(myOrdersBtn);
     }
 
     private ScrollPane getDashboardPage() {
@@ -559,8 +572,8 @@ public class TransportDashboard extends Application {
         box.setUserData(palette);
         box.setEffect(softShadow(Color.rgb(15, 23, 42, 0.08)));
 
-        box.setOnMouseEntered(e -> { box.setTranslateY(-2.5); });
-        box.setOnMouseExited(e -> { box.setTranslateY(0); });
+        box.setOnMouseEntered(e -> box.setTranslateY(-2.5));
+        box.setOnMouseExited(e -> box.setTranslateY(0));
         return box;
     }
 
@@ -819,11 +832,11 @@ public class TransportDashboard extends Application {
     }
 
     private String resolveStartAddress(JSONObject tr, JSONObject ord) {
-        return firstNonBlank(FirestoreProductService.getStr(tr, "pickupAddress"), FirestoreProductService.getStr(tr, "startAddress"), FirestoreProductService.getStr(tr, "hubAddress"), FirestoreProductService.getStr(ord, "pickupAddress"), FirestoreProductService.getStr(ord, "sourceAddress"), FirestoreProductService.getStr(ord, "farmerAddress"), DEFAULT_START_LOCATION);
+        return firstNonBlank(FirestoreProductService.getStr(tr, "pickupAddress"), FirestoreProductService.getStr(tr, "startAddress"), FirestoreProductService.getStr(ord, "pickupAddress"), FirestoreProductService.getStr(ord, "sourceAddress"), FirestoreProductService.getStr(ord, "farmerAddress"), "Farmer Address Not Set");
     }
 
     private String resolveDestinationAddress(JSONObject tr, JSONObject ord) {
-        return firstNonBlank(FirestoreProductService.getStr(ord, "address"), FirestoreProductService.getStr(ord, "deliveryAddress"), FirestoreProductService.getStr(ord, "shippingAddress"), FirestoreProductService.getStr(tr, "destinationAddress"), FirestoreProductService.getStr(tr, "address"), "Customer Address Not Set");
+        return firstNonBlank(FirestoreProductService.getStr(tr, "destinationAddress"), FirestoreProductService.getStr(tr, "customerAddress"), FirestoreProductService.getStr(ord, "deliveryAddress"), FirestoreProductService.getStr(ord, "customerAddress"), FirestoreProductService.getStr(ord, "address"), "Customer Address Not Set");
     }
 
     private ItemMeta extractFirstItemMeta(JSONObject ord, Map<String, String> lookup) {
@@ -982,6 +995,18 @@ public class TransportDashboard extends Application {
                         .put("driverName", new JSONObject().put("stringValue", driverName))
                         .put("acceptedAt", new JSONObject().put("stringValue", now)));
 
+                patchDoc("transport_schedules", "SCH-" + orderId, new JSONObject()
+                        .put("scheduleId", new JSONObject().put("stringValue", "SCH-" + orderId))
+                        .put("orderId", new JSONObject().put("stringValue", orderId))
+                        .put("productName", new JSONObject().put("stringValue", entry.productName()))
+                        .put("customerName", new JSONObject().put("stringValue", entry.customerName()))
+                        .put("farmerAddress", new JSONObject().put("stringValue", entry.startAddress()))
+                        .put("customerAddress", new JSONObject().put("stringValue", entry.destinationAddress()))
+                        .put("transportAmount", new JSONObject().put("doubleValue", entry.transportAmount()))
+                        .put("status", new JSONObject().put("stringValue", "SCHEDULED_PICKUP"))
+                        .put("assignedDriverUid", new JSONObject().put("stringValue", driverUid))
+                        .put("scheduledAt", new JSONObject().put("stringValue", now)));
+
                 patchDoc("notifications", "NOTIF-FARMER-APPROVAL-" + orderId, new JSONObject()
                         .put("targetRole", new JSONObject().put("stringValue", "FARMER"))
                         .put("orderId", new JSONObject().put("stringValue", orderId))
@@ -998,7 +1023,7 @@ public class TransportDashboard extends Application {
 
         task.setOnSucceeded(ev -> {
             if (Boolean.TRUE.equals(task.getValue())) {
-                openAcceptedRequestPage(orderId);
+                openMyOrdersPage(orderId);
             } else {
                 btn.setDisable(false);
             }

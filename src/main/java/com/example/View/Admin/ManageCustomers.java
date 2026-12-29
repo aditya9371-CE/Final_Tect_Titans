@@ -166,7 +166,7 @@ public class ManageCustomers {
 
         // ===== 3. TABLE WITH 2-COLOR HORIZONTAL STRIPES =====
         table = new TableView<>();
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPlaceholder(new Label("No registered customers found in Firestore."));
         table.setFixedCellSize(48);
         table.setStyle(

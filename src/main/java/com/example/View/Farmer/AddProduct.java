@@ -1,5 +1,6 @@
 package com.example.View.Farmer;
 
+import com.example.Controller.AuthController;
 import com.example.Controller.FirestoreProductService;
 import com.example.Controller.ImageUploadController;
 import javafx.collections.FXCollections;
@@ -571,6 +572,7 @@ public class AddProduct {
                         quantityUnit,
                         description,
                         imageUrl.isBlank() ? null : imageUrl);
+                product.setFarmerUid(AuthController.Session.getUid());
 
                 String docId = "PROD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
                 boolean saved = service.upsertProductWithMedia(docId, product, publicId);
@@ -652,6 +654,7 @@ public class AddProduct {
         private final String quantityUnit;
         private final String description;
         private final String imagePath;
+        private String farmerUid = "";
 
         public Product(
                 String name,
@@ -681,5 +684,9 @@ public class AddProduct {
         public String getQuantityUnit() { return quantityUnit; }
         public String getDescription() { return description; }
         public String getImagePath() { return imagePath; }
+        public String getFarmerUid() { return farmerUid; }
+        public void setFarmerUid(String farmerUid) {
+            this.farmerUid = farmerUid == null ? "" : farmerUid.trim();
+        }
     }
 }

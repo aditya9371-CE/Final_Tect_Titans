@@ -20,7 +20,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -35,24 +39,34 @@ public class Reports {
     private static final String GREEN_DARK = "#103828";
     private static final String GREEN_MID = "#197a57";
 
-    // Red + matching warm coral-peach for Clustered Column chart
+    // Warm red accent for the order-value chart.
     private static final String RED_PRIMARY = "#c93b4b";
-    private static final String RED_MATCHING = "#e58e6b";
 
     private static final String[] PIE_COLORS = {
             "#c93b4b", "#e58e6b", "#197a57", "#1d6fa5", "#6b3fa0"
     };
 
     private final FirestoreProductService firestoreService = new FirestoreProductService();
+    private final ObservableList<ManufacturingBatch> manufacturingBatches =
+            FXCollections.observableArrayList();
 
     private Label revenueValueLabel;
     private Label totalOrdersValueLabel;
     private Label deliveredValueLabel;
     private Label pendingValueLabel;
     private Label statusLabel;
+    private Label manufacturingStatusLabel;
+    private Label batchCountValueLabel;
+    private Label milkUsedValueLabel;
+    private Label quantityProducedValueLabel;
+    private Label productionCostValueLabel;
+    private Label qualityPassedValueLabel;
+    private TableView<ManufacturingBatch> manufacturingBatchTable;
 
     private BarChart<String, Number> salesChart;
     private PieChart productChart;
+    private BarChart<String, Number> batchProductionChart;
+    private PieChart batchQualityChart;
 
     private double currentRevenue = 0.0;
     private int currentTotalOrders = 0;
@@ -87,7 +101,7 @@ public class Reports {
                 "-fx-text-fill: " + GREEN_DARK + ";"
         );
 
-        Label subtitle = new Label("View dairy farm sales, revenue and order performance synced with Firestore.");
+        Label subtitle = new Label("Live sales, order, payment, and manufacturing analytics from Firestore.");
         subtitle.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-font-size: 13.5px;" +
@@ -115,7 +129,10 @@ public class Reports {
                 "linear-gradient(to right, #0e6644, #148a5c)", "#fff9eb",
                 "#a9dfd0"
         );
-        refreshButton.setOnAction(e -> fetchReportMetricsFromFirestore());
+        refreshButton.setOnAction(e -> {
+            fetchReportMetricsFromFirestore();
+            fetchManufacturingBatches();
+        });
 
         HBox headerBox = new HBox(18, titleBox, headerSpacer, refreshButton);
         headerBox.setAlignment(Pos.CENTER_LEFT);
@@ -148,7 +165,7 @@ public class Reports {
         );
 
         // ===== 3. 30-DAY CLUSTERED COLUMN SALES REPORT CARD =====
-        Label monthlyHeading = new Label("30-Day Sales Report (Clustered Column)");
+        Label monthlyHeading = new Label("30-Day Order Value");
         monthlyHeading.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-font-size: 19px;" +
@@ -156,7 +173,7 @@ public class Reports {
                 "-fx-text-fill: " + GREEN_DARK + ";"
         );
 
-        Label monthlySub = new Label("D1 to D30 daily sales vs target comparison (scroll horizontally)");
+        Label monthlySub = new Label("Actual order value by day for the previous 30 days.");
         monthlySub.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-font-size: 12px;" +
@@ -166,10 +183,7 @@ public class Reports {
 
         HBox legendRow = new HBox(12);
         legendRow.setAlignment(Pos.CENTER_RIGHT);
-        legendRow.getChildren().addAll(
-                legendChip("Sales", RED_PRIMARY),
-                legendChip("Target / Net", RED_MATCHING)
-        );
+        legendRow.getChildren().add(legendChip("Actual order value", RED_PRIMARY));
 
         Region cSpacer = new Region();
         HBox.setHgrow(cSpacer, Priority.ALWAYS);
@@ -177,7 +191,7 @@ public class Reports {
         candleHeader.setAlignment(Pos.CENTER_LEFT);
 
         CategoryAxis xAxis = new CategoryAxis();
-        xAxis.setLabel("Day (D1 - D30)");
+        xAxis.setLabel("Date");
 
         NumberAxis yAxis = new NumberAxis();
         yAxis.setLabel("Amount (₹)");
@@ -303,11 +317,14 @@ public class Reports {
         );
         buttonBox.setEffect(softShadow());
 
+        VBox manufacturingReportsCard = createManufacturingBatchesCard();
+
         page.getChildren().addAll(
                 headerBox,
                 summaryCards,
                 chartCard,
                 productCard,
+                manufacturingReportsCard,
                 buttonBox
         );
 
@@ -321,7 +338,409 @@ public class Reports {
 
         apply30DayClusteredChart(new LinkedHashMap<>());
         fetchReportMetricsFromFirestore();
+        fetchManufacturingBatches();
         return wrapper;
+    }
+
+    private VBox createManufacturingBatchesCard() {
+        Label heading = new Label("Manufacturing Batches");
+        heading.setStyle("-fx-font-family: " + FONT_FAMILY
+                + "; -fx-font-size: 21px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_DARK + ";");
+        Label description = new Label("Farmer production records from the manufacturing_batches collection.");
+        description.setStyle("-fx-font-family: " + FONT_FAMILY
+                + "; -fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_MID + ";");
+        manufacturingStatusLabel = new Label("Loading manufacturing batches...");
+
+        Button refreshButton = new Button("↻ Refresh Batches");
+        applyStyledButton(
+                refreshButton,
+                "linear-gradient(to right, #148a5c, #22ab76)", "#ffffff",
+                "linear-gradient(to right, #0e6644, #148a5c)", "#fff9eb",
+                "#a9dfd0"
+        );
+        refreshButton.setOnAction(event -> fetchManufacturingBatches());
+
+        Region headerSpacer = new Region();
+        HBox.setHgrow(headerSpacer, Priority.ALWAYS);
+        HBox header = new HBox(12, new VBox(4, heading, description, manufacturingStatusLabel),
+                headerSpacer, refreshButton);
+        header.setAlignment(Pos.CENTER_LEFT);
+
+        batchCountValueLabel = new Label("0");
+        milkUsedValueLabel = new Label("0 L");
+        quantityProducedValueLabel = new Label("0");
+        productionCostValueLabel = new Label("₹0.00");
+        qualityPassedValueLabel = new Label("0");
+        HBox batchSummaryCards = new HBox(14,
+                createCard("Batch Records", batchCountValueLabel,
+                        "linear-gradient(to bottom right, #cfe8fc, #a3d0f7)", "#155187"),
+                createCard("Milk Used", milkUsedValueLabel,
+                        "linear-gradient(to bottom right, #c7f0dc, #9ee0c1)", "#0c593b"),
+                createCard("Quantity Produced", quantityProducedValueLabel,
+                        "linear-gradient(to bottom right, #f8e6b6, #f2d48a)", "#8a5405"),
+                createCard("Production Cost", productionCostValueLabel,
+                        "linear-gradient(to bottom right, #f6dce0, #edbfc8)", "#9f2d3f"),
+                createCard("Passed & Verified", qualityPassedValueLabel,
+                        "linear-gradient(to bottom right, #d6f5e5, #a9e6c7)", "#12754d"));
+
+        CategoryAxis productAxis = new CategoryAxis();
+        productAxis.setLabel("Product");
+        NumberAxis quantityAxis = new NumberAxis();
+        quantityAxis.setLabel("Quantity Produced");
+        batchProductionChart = new BarChart<>(productAxis, quantityAxis);
+        batchProductionChart.setTitle("Produced Quantity by Product");
+        batchProductionChart.setLegendVisible(false);
+        batchProductionChart.setAnimated(false);
+        batchProductionChart.setCategoryGap(24);
+        batchProductionChart.setPrefHeight(300);
+        batchProductionChart.setMinHeight(260);
+
+        batchQualityChart = new PieChart();
+        batchQualityChart.setTitle("Batch Quality Status");
+        batchQualityChart.setLabelsVisible(true);
+        batchQualityChart.setLegendVisible(true);
+        batchQualityChart.setPrefHeight(300);
+        batchQualityChart.setMinHeight(260);
+
+        VBox productionChartCard = new VBox(8,
+                new Label("Production by Product"),
+                batchProductionChart);
+        VBox qualityChartCard = new VBox(8,
+                new Label("Quality Verification"),
+                batchQualityChart);
+        for (VBox chartCard : List.of(productionChartCard, qualityChartCard)) {
+            chartCard.setPadding(new Insets(14));
+            chartCard.setStyle("-fx-background-color: white; -fx-background-radius: 12;"
+                    + "-fx-border-color: " + GOLD_LIGHT + "; -fx-border-radius: 12;");
+            HBox.setHgrow(chartCard, Priority.ALWAYS);
+        }
+        HBox charts = new HBox(14, productionChartCard, qualityChartCard);
+
+        manufacturingBatchTable = new TableView<>(manufacturingBatches);
+        manufacturingBatchTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        manufacturingBatchTable.setPlaceholder(new Label("No manufacturing batches found."));
+        manufacturingBatchTable.setPrefHeight(340);
+        manufacturingBatchTable.setMinHeight(260);
+
+        TableColumn<ManufacturingBatch, String> batchIdColumn = new TableColumn<>("Batch ID");
+        batchIdColumn.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("batchId"));
+        TableColumn<ManufacturingBatch, String> farmerColumn = new TableColumn<>("Farmer");
+        farmerColumn.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("farmer"));
+        TableColumn<ManufacturingBatch, String> productColumn = new TableColumn<>("Product");
+        productColumn.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("product"));
+        TableColumn<ManufacturingBatch, String> dateColumn = new TableColumn<>("Manufacture Date");
+        dateColumn.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("manufactureDate"));
+        TableColumn<ManufacturingBatch, Double> quantityColumn = new TableColumn<>("Quantity Produced");
+        quantityColumn.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("quantityProduced"));
+        TableColumn<ManufacturingBatch, String> qualityColumn = new TableColumn<>("Quality");
+        qualityColumn.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("qualitySummary"));
+
+        TableColumn<ManufacturingBatch, Void> viewColumn = new TableColumn<>("Details");
+        viewColumn.setCellFactory(column -> new TableCell<>() {
+            private final Button viewButton = new Button("View");
+
+            {
+                viewButton.setOnAction(event -> {
+                    int rowIndex = getIndex();
+                    if (rowIndex >= 0 && rowIndex < getTableView().getItems().size()) {
+                        showManufacturingBatch(getTableView().getItems().get(rowIndex));
+                    }
+                });
+            }
+
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                setGraphic(empty ? null : viewButton);
+            }
+        });
+        manufacturingBatchTable.getColumns().addAll(
+                batchIdColumn, farmerColumn, productColumn, dateColumn, quantityColumn, qualityColumn, viewColumn);
+
+        VBox card = new VBox(14, header, batchSummaryCards, charts, manufacturingBatchTable);
+        card.setPadding(new Insets(20, 24, 20, 24));
+        card.setStyle("-fx-background-color: " + CARD_BG + ";"
+                + "-fx-background-radius: 18;"
+                + "-fx-border-color: " + GOLD_LIGHT + ";"
+                + "-fx-border-width: 1.4;"
+                + "-fx-border-radius: 18;");
+        card.setEffect(softShadow());
+        return card;
+    }
+
+    private void fetchManufacturingBatches() {
+        manufacturingStatusLabel.setText("Loading manufacturing_batches from Firestore...");
+        Task<List<ManufacturingBatch>> task = new Task<>() {
+            @Override
+            protected List<ManufacturingBatch> call() {
+                JSONArray documents = firestoreService.listDocuments("manufacturing_batches", 200, true);
+                if (documents == null) {
+                    throw new IllegalStateException("Could not read the manufacturing_batches collection.");
+                }
+
+                List<ManufacturingBatch> loaded = new ArrayList<>();
+                for (int i = 0; i < documents.length(); i++) {
+                    JSONObject document = documents.optJSONObject(i);
+                    JSONObject fields = document == null ? null : document.optJSONObject("fields");
+                    if (fields == null) continue;
+                    String documentId = FirestoreProductService.extractDocId(
+                            document.optString("name", ""), "");
+                    String batchId = firstNonBlank(
+                            FirestoreProductService.getStr(fields, "batchId"),
+                            documentId
+                    );
+                    loaded.add(new ManufacturingBatch(
+                            batchId,
+                            FirestoreProductService.getStr(fields, "farmer"),
+                            FirestoreProductService.getStr(fields, "product"),
+                            FirestoreProductService.getNum(fields, "milkUsed"),
+                            FirestoreProductService.getNum(fields, "quantityProduced"),
+                            FirestoreProductService.getNum(fields, "productionCost"),
+                            FirestoreProductService.getStr(fields, "manufactureDate"),
+                            FirestoreProductService.getStr(fields, "expiryDate"),
+                            FirestoreProductService.getStr(fields, "ingredients"),
+                            FirestoreProductService.getStr(fields, "processType"),
+                            FirestoreProductService.getStr(fields, "processNotes"),
+                            FirestoreProductService.getStr(fields, "qualityStatus"),
+                            FirestoreProductService.getBool(fields, "qualityVerified", false),
+                            FirestoreProductService.getStr(fields, "photoName"),
+                            FirestoreProductService.getStr(fields, "photoUrl"),
+                            FirestoreProductService.getStr(fields, "photoPublicId"),
+                            parseBatchTimestamp(firstNonBlank(
+                                    FirestoreProductService.getStr(fields, "createdAt"),
+                                    FirestoreProductService.getStr(fields, "manufactureDate")
+                            ))
+                    ));
+                }
+                loaded.sort(Comparator.comparing(ManufacturingBatch::getSortTimestamp).reversed());
+                return loaded;
+            }
+        };
+
+        task.setOnSucceeded(event -> {
+            manufacturingBatches.setAll(task.getValue());
+            updateManufacturingSummaryAndCharts();
+            manufacturingStatusLabel.setText("Loaded " + manufacturingBatches.size()
+                    + " manufacturing batches, newest first.");
+        });
+        task.setOnFailed(event -> {
+            Throwable error = task.getException();
+            manufacturingStatusLabel.setText("Could not load manufacturing batches: "
+                    + (error == null || error.getMessage() == null
+                    ? "Firestore request failed."
+                    : error.getMessage()));
+        });
+
+        Thread worker = new Thread(task, "admin-manufacturing-batches");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void updateManufacturingSummaryAndCharts() {
+        double milkUsed = manufacturingBatches.stream().mapToDouble(ManufacturingBatch::getMilkUsed).sum();
+        double quantityProduced = manufacturingBatches.stream()
+                .mapToDouble(ManufacturingBatch::getQuantityProduced).sum();
+        double productionCost = manufacturingBatches.stream()
+                .mapToDouble(ManufacturingBatch::getProductionCost).sum();
+        long passedAndVerified = manufacturingBatches.stream()
+                .filter(batch -> batch.isQualityVerified()
+                        && "PASSED".equalsIgnoreCase(batch.getQualityStatus()))
+                .count();
+
+        batchCountValueLabel.setText(String.valueOf(manufacturingBatches.size()));
+        milkUsedValueLabel.setText(String.format("%,.2f L", milkUsed));
+        quantityProducedValueLabel.setText(String.format("%,.2f", quantityProduced));
+        productionCostValueLabel.setText("₹" + String.format("%,.2f", productionCost));
+        qualityPassedValueLabel.setText(String.valueOf(passedAndVerified));
+
+        Map<String, Double> quantityByProduct = new LinkedHashMap<>();
+        Map<String, Integer> qualityCounts = new LinkedHashMap<>();
+        for (ManufacturingBatch batch : manufacturingBatches) {
+            String product = batch.getProduct().isBlank() ? "Unspecified" : batch.getProduct();
+            quantityByProduct.merge(product, batch.getQuantityProduced(), Double::sum);
+
+            String quality = batch.getQualityStatus().isBlank()
+                    ? "Not specified"
+                    : batch.getQualityStatus().trim();
+            if (batch.isQualityVerified() && "PASSED".equalsIgnoreCase(quality)) {
+                quality = "Passed & verified";
+            } else if ("PASSED".equalsIgnoreCase(quality)) {
+                quality = "Passed, unverified";
+            }
+            qualityCounts.merge(quality, 1, Integer::sum);
+        }
+        updateBatchProductionChart(quantityByProduct);
+        updateBatchQualityChart(qualityCounts);
+    }
+
+    private void updateBatchProductionChart(Map<String, Double> quantityByProduct) {
+        XYChart.Series<String, Number> series = new XYChart.Series<>();
+        series.setName("Quantity produced");
+        quantityByProduct.entrySet().stream()
+                .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
+                .forEach(entry -> series.getData().add(
+                        new XYChart.Data<>(entry.getKey(), entry.getValue())));
+        batchProductionChart.getData().setAll(series);
+
+        Platform.runLater(() -> {
+            for (XYChart.Data<String, Number> data : series.getData()) {
+                if (data.getNode() != null) {
+                    data.getNode().setStyle("-fx-bar-fill: " + GREEN_MID + ";");
+                    Tooltip.install(data.getNode(), new Tooltip(
+                            data.getXValue() + ": " + String.format("%,.2f", data.getYValue().doubleValue())));
+                }
+            }
+        });
+    }
+
+    private void updateBatchQualityChart(Map<String, Integer> qualityCounts) {
+        ObservableList<PieChart.Data> data = FXCollections.observableArrayList();
+        qualityCounts.forEach((quality, count) ->
+                data.add(new PieChart.Data(quality + " (" + count + ")", count)));
+        batchQualityChart.setData(data);
+
+        Platform.runLater(() -> {
+            for (int i = 0; i < batchQualityChart.getData().size(); i++) {
+                Node slice = batchQualityChart.getData().get(i).getNode();
+                if (slice != null) {
+                    slice.setStyle("-fx-pie-color: " + PIE_COLORS[i % PIE_COLORS.length] + ";");
+                }
+            }
+        });
+    }
+
+    private void showManufacturingBatch(ManufacturingBatch batch) {
+        String details = "Batch ID: " + batch.getBatchId()
+                + "\nFarmer: " + emptyFallback(batch.getFarmer())
+                + "\nProduct: " + emptyFallback(batch.getProduct())
+                + "\nMilk used: " + String.format("%,.2f L", batch.getMilkUsed())
+                + "\nQuantity produced: " + String.format("%,.2f", batch.getQuantityProduced())
+                + "\nProduction cost: ₹" + String.format("%,.2f", batch.getProductionCost())
+                + "\nManufacture date: " + emptyFallback(batch.getManufactureDate())
+                + "\nExpiry / best before: " + emptyFallback(batch.getExpiryDate())
+                + "\nIngredients: " + emptyFallback(batch.getIngredients())
+                + "\nProcess: " + emptyFallback(batch.getProcessType())
+                + "\nProcess notes: " + emptyFallback(batch.getProcessNotes())
+                + "\nQuality status: " + emptyFallback(batch.getQualityStatus())
+                + "\nQuality verified: " + (batch.isQualityVerified() ? "Yes" : "No")
+                + "\nPhoto name: " + emptyFallback(batch.getPhotoName())
+                + "\nPhoto URL: " + emptyFallback(batch.getPhotoUrl())
+                + "\nPhoto public ID: " + emptyFallback(batch.getPhotoPublicId())
+                + "\nCreated at: " + batch.getCreatedAt();
+
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Manufacturing Batch Details");
+        alert.setHeaderText(batch.getBatchId() + " — " + emptyFallback(batch.getProduct()));
+        TextArea content = new TextArea(details);
+        content.setEditable(false);
+        content.setWrapText(true);
+        content.setPrefRowCount(16);
+        content.setPrefColumnCount(58);
+        alert.getDialogPane().setContent(content);
+        alert.getDialogPane().setPrefWidth(680);
+        alert.showAndWait();
+    }
+
+    private static Instant parseBatchTimestamp(String value) {
+        if (value == null || value.isBlank()) return Instant.EPOCH;
+        try {
+            return Instant.parse(value.trim());
+        } catch (Exception ignored) {
+            try {
+                return OffsetDateTime.parse(value.trim()).toInstant();
+            } catch (Exception ignoredAgain) {
+                try {
+                    return LocalDate.parse(value.trim()).atStartOfDay(ZoneId.systemDefault()).toInstant();
+                } catch (Exception ignoredDate) {
+                    return Instant.EPOCH;
+                }
+            }
+        }
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value.trim();
+        }
+        return "";
+    }
+
+    private static String emptyFallback(String value) {
+        return value == null || value.isBlank() ? "-" : value;
+    }
+
+    public static class ManufacturingBatch {
+        private static final DateTimeFormatter DISPLAY_DATE =
+                DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a").withZone(ZoneId.systemDefault());
+
+        private final String batchId;
+        private final String farmer;
+        private final String product;
+        private final double milkUsed;
+        private final double quantityProduced;
+        private final double productionCost;
+        private final String manufactureDate;
+        private final String expiryDate;
+        private final String ingredients;
+        private final String processType;
+        private final String processNotes;
+        private final String qualityStatus;
+        private final boolean qualityVerified;
+        private final String photoName;
+        private final String photoUrl;
+        private final String photoPublicId;
+        private final Instant sortTimestamp;
+
+        ManufacturingBatch(String batchId, String farmer, String product,
+                           double milkUsed, double quantityProduced, double productionCost,
+                           String manufactureDate, String expiryDate, String ingredients,
+                           String processType, String processNotes, String qualityStatus,
+                           boolean qualityVerified, String photoName, String photoUrl,
+                           String photoPublicId, Instant sortTimestamp) {
+            this.batchId = batchId;
+            this.farmer = farmer == null ? "" : farmer;
+            this.product = product == null ? "" : product;
+            this.milkUsed = milkUsed;
+            this.quantityProduced = quantityProduced;
+            this.productionCost = productionCost;
+            this.manufactureDate = manufactureDate == null ? "" : manufactureDate;
+            this.expiryDate = expiryDate == null ? "" : expiryDate;
+            this.ingredients = ingredients == null ? "" : ingredients;
+            this.processType = processType == null ? "" : processType;
+            this.processNotes = processNotes == null ? "" : processNotes;
+            this.qualityStatus = qualityStatus == null ? "" : qualityStatus;
+            this.qualityVerified = qualityVerified;
+            this.photoName = photoName == null ? "" : photoName;
+            this.photoUrl = photoUrl == null ? "" : photoUrl;
+            this.photoPublicId = photoPublicId == null ? "" : photoPublicId;
+            this.sortTimestamp = sortTimestamp == null ? Instant.EPOCH : sortTimestamp;
+        }
+
+        public String getBatchId() { return batchId; }
+        public String getFarmer() { return farmer; }
+        public String getProduct() { return product; }
+        public double getMilkUsed() { return milkUsed; }
+        public double getQuantityProduced() { return quantityProduced; }
+        public double getProductionCost() { return productionCost; }
+        public String getManufactureDate() { return manufactureDate; }
+        public String getExpiryDate() { return expiryDate; }
+        public String getIngredients() { return ingredients; }
+        public String getProcessType() { return processType; }
+        public String getProcessNotes() { return processNotes; }
+        public String getQualityStatus() { return qualityStatus; }
+        public boolean isQualityVerified() { return qualityVerified; }
+        public String getQualitySummary() {
+            return qualityVerified ? qualityStatus + " (Verified)" : emptyFallback(qualityStatus);
+        }
+        public String getPhotoName() { return photoName; }
+        public String getPhotoUrl() { return photoUrl; }
+        public String getPhotoPublicId() { return photoPublicId; }
+        public Instant getSortTimestamp() { return sortTimestamp; }
+        public String getCreatedAt() {
+            return sortTimestamp.equals(Instant.EPOCH)
+                    ? "Date unavailable"
+                    : DISPLAY_DATE.format(sortTimestamp);
+        }
     }
 
     private Label legendChip(String text, String hexColor) {
@@ -457,7 +876,7 @@ public class Reports {
             applyProductChart(m.productBreakdown());
 
             if (currentTotalOrders == 0 && currentRevenue == 0.0) {
-                statusLabel.setText("●  No orders or payments found in Firestore yet (showing 30-day clustered report).");
+                statusLabel.setText("●  No orders or payments found in Firestore for the selected period.");
             } else {
                 statusLabel.setText("●  Synced live metrics from Firestore orders & payments.");
             }
@@ -482,52 +901,31 @@ public class Reports {
 
     private void apply30DayClusteredChart(Map<Integer, Double> dailySales30) {
         XYChart.Series<String, Number> salesSeries = new XYChart.Series<>();
-        salesSeries.setName("Sales");
-
-        XYChart.Series<String, Number> targetSeries = new XYChart.Series<>();
-        targetSeries.setName("Target / Net");
+        salesSeries.setName("Actual order value");
+        LocalDate firstDate = LocalDate.now().minusDays(29);
 
         for (int day = 1; day <= 30; day++) {
             double actual = dailySales30 != null ? dailySales30.getOrDefault(day, 0.0) : 0.0;
-            double baseline = 1600.0 + Math.sin(day * 0.55) * 650.0 + (day % 4) * 220.0;
-            double salesVal = actual > 0 ? actual : Math.max(700.0, baseline);
-            double targetVal = Math.max(550.0, salesVal * 0.76);
-
-            String label = "D" + day;
-            XYChart.Data<String, Number> dSales = new XYChart.Data<>(label, salesVal);
-            XYChart.Data<String, Number> dTarget = new XYChart.Data<>(label, targetVal);
-
+            LocalDate date = firstDate.plusDays(day - 1);
+            String label = date.format(DateTimeFormatter.ofPattern("d MMM"));
+            XYChart.Data<String, Number> sales = new XYChart.Data<>(label, actual);
             Tooltip tip = new Tooltip(
-                    label + "  •  Sales: ₹" + Math.round(salesVal) + "  •  Target: ₹" + Math.round(targetVal)
-            );
-            dSales.nodeProperty().addListener((obs, oldN, newN) -> {
-                if (newN != null) {
-                    newN.setStyle("-fx-bar-fill: " + RED_PRIMARY + "; -fx-background-radius: 5 5 0 0;");
-                    Tooltip.install(newN, tip);
+                    date.format(DateTimeFormatter.ISO_LOCAL_DATE) + "  •  Order value: ₹" + Math.round(actual));
+            sales.nodeProperty().addListener((obs, oldNode, newNode) -> {
+                if (newNode != null) {
+                    newNode.setStyle("-fx-bar-fill: " + RED_PRIMARY + "; -fx-background-radius: 5 5 0 0;");
+                    Tooltip.install(newNode, tip);
                 }
             });
-            dTarget.nodeProperty().addListener((obs, oldN, newN) -> {
-                if (newN != null) {
-                    newN.setStyle("-fx-bar-fill: " + RED_MATCHING + "; -fx-background-radius: 5 5 0 0;");
-                    Tooltip.install(newN, tip);
-                }
-            });
-
-            salesSeries.getData().add(dSales);
-            targetSeries.getData().add(dTarget);
+            salesSeries.getData().add(sales);
         }
 
-        salesChart.getData().setAll(salesSeries, targetSeries);
+        salesChart.getData().setAll(salesSeries);
 
         Platform.runLater(() -> {
-            for (XYChart.Data<String, Number> d : salesSeries.getData()) {
-                if (d.getNode() != null) {
-                    d.getNode().setStyle("-fx-bar-fill: " + RED_PRIMARY + "; -fx-background-radius: 5 5 0 0;");
-                }
-            }
-            for (XYChart.Data<String, Number> d : targetSeries.getData()) {
-                if (d.getNode() != null) {
-                    d.getNode().setStyle("-fx-bar-fill: " + RED_MATCHING + "; -fx-background-radius: 5 5 0 0;");
+            for (XYChart.Data<String, Number> data : salesSeries.getData()) {
+                if (data.getNode() != null) {
+                    data.getNode().setStyle("-fx-bar-fill: " + RED_PRIMARY + "; -fx-background-radius: 5 5 0 0;");
                 }
             }
         });
@@ -670,7 +1068,11 @@ public class Reports {
                 "Total Orders: " + currentTotalOrders + "\n" +
                 "Delivered Orders: " + currentDeliveredOrders + "\n" +
                 "Pending Orders: " + currentPendingOrders + "\n\n" +
-                "Source: Live Firestore orders & payments."
+                "Manufacturing Batches: " + (batchCountValueLabel == null ? "0" : batchCountValueLabel.getText()) + "\n" +
+                "Milk Used: " + (milkUsedValueLabel == null ? "0 L" : milkUsedValueLabel.getText()) + "\n" +
+                "Quantity Produced: " + (quantityProducedValueLabel == null ? "0" : quantityProducedValueLabel.getText()) + "\n" +
+                "Production Cost: " + (productionCostValueLabel == null ? "₹0.00" : productionCostValueLabel.getText()) + "\n\n" +
+                "Source: Live Firestore orders, payments, and manufacturing batches."
         );
         alert.showAndWait();
     }

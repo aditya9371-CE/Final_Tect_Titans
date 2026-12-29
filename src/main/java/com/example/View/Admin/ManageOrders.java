@@ -45,6 +45,7 @@ public class ManageOrders {
 
     private TableView<Order> table;
     private TextField searchField;
+    private ComboBox<String> statusFilter;
     private Label totalOrders;
     private Label statusLabel;
 
@@ -75,7 +76,7 @@ public class ManageOrders {
                 "-fx-text-fill: " + GREEN_DARK + ";"
         );
 
-        Label subtitle = new Label("View customer orders and sync status updates with Firestore.");
+        Label subtitle = new Label("Review all pending and completed customer orders from Firestore.");
         subtitle.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-font-size: 13.5px;" +
@@ -135,6 +136,12 @@ public class ManageOrders {
                 "-fx-font-weight: bold;"
         );
 
+        statusFilter = new ComboBox<>();
+        statusFilter.getItems().addAll("All Orders", "Pending Orders", "Completed Orders");
+        statusFilter.setValue("All Orders");
+        statusFilter.setPrefHeight(43);
+        statusFilter.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-weight: bold;");
+
         Button searchButton = new Button("Search");
         applyActionButton(
                 searchButton,
@@ -161,12 +168,12 @@ public class ManageOrders {
         );
         updateOrderCount();
 
-        HBox searchBox = new HBox(12, searchField, searchButton, spacer, totalOrders);
+        HBox searchBox = new HBox(12, searchField, statusFilter, searchButton, spacer, totalOrders);
         searchBox.setAlignment(Pos.CENTER_LEFT);
 
         // ===== 3. TABLE WITH MULTI-COLORED ROWS & CENTERED DATA =====
         table = new TableView<>();
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPlaceholder(new Label("No orders found in Firestore."));
         table.setFixedCellSize(48);
         table.setStyle(
@@ -226,6 +233,7 @@ public class ManageOrders {
         searchButton.setOnAction(e -> searchOrders(searchField.getText()));
         searchField.setOnAction(e -> searchOrders(searchField.getText()));
         searchField.textProperty().addListener((obs, oldVal, newVal) -> searchOrders(newVal));
+        statusFilter.valueProperty().addListener((obs, oldVal, newVal) -> searchOrders(searchField.getText()));
 
         // ===== 4. ACTION BUTTONS BOX =====
         Button detailsButton = new Button("View Details");
@@ -369,9 +377,11 @@ public class ManageOrders {
         Task<List<Order>> task = new Task<>() {
             @Override
             protected List<Order> call() {
-                JSONArray docs = firestoreService.fetchOrders();
+                JSONArray docs = firestoreService.fetchAllOrders(true);
                 List<Order> loaded = new ArrayList<>();
-                if (docs == null) return loaded;
+                if (docs == null) {
+                    throw new IllegalStateException("Firestore could not load the orders collection.");
+                }
 
                 for (int i = 0; i < docs.length(); i++) {
                     JSONObject doc = docs.optJSONObject(i);
@@ -442,7 +452,11 @@ public class ManageOrders {
             orderList.clear();
             updateOrderCount();
             table.setItems(orderList);
-            statusLabel.setText("●  Failed to sync orders from Firestore.");
+            Throwable error = task.getException();
+            statusLabel.setText("●  Failed to sync orders: "
+                    + (error == null || error.getMessage() == null
+                    ? "Firestore request failed."
+                    : error.getMessage()));
         });
 
         Thread worker = new Thread(task);
@@ -465,7 +479,8 @@ public class ManageOrders {
 
     private void searchOrders(String keyword) {
         String search = keyword == null ? "" : keyword.trim().toLowerCase();
-        if (search.isEmpty()) {
+        String filter = statusFilter == null ? "All Orders" : statusFilter.getValue();
+        if (search.isEmpty() && "All Orders".equals(filter)) {
             table.setItems(orderList);
             table.refresh();
             return;
@@ -473,15 +488,38 @@ public class ManageOrders {
 
         ObservableList<Order> filtered = FXCollections.observableArrayList();
         for (Order order : orderList) {
-            if (order.getOrderId().toLowerCase().contains(search)
+            boolean matchesSearch = search.isEmpty()
+                    || order.getOrderId().toLowerCase().contains(search)
                     || order.getCustomerName().toLowerCase().contains(search)
                     || order.getProducts().toLowerCase().contains(search)
-                    || order.getStatus().toLowerCase().contains(search)) {
+                    || order.getStatus().toLowerCase().contains(search);
+            boolean matchesStatus = "Completed Orders".equals(filter)
+                    ? isCompletedStatus(order.getStatus())
+                    : "Pending Orders".equals(filter) && isPendingStatus(order.getStatus());
+            if (matchesSearch && ("All Orders".equals(filter) || matchesStatus)) {
                 filtered.add(order);
             }
         }
         table.setItems(filtered);
         table.refresh();
+    }
+
+    private boolean isCompletedStatus(String status) {
+        String normalized = status == null ? "" : status.trim().toUpperCase().replace(' ', '_');
+        return "DELIVERED".equals(normalized)
+                || "COMPLETED".equals(normalized)
+                || "COMPLETE".equals(normalized);
+    }
+
+    private boolean isPendingStatus(String status) {
+        String normalized = status == null ? "" : status.trim().toUpperCase().replace(' ', '_');
+        if (normalized.startsWith("PENDING")) return true;
+        return switch (normalized) {
+            case "NEW", "WAITING_TRANSPORT",
+                    "WAITING_FARMER_APPROVAL", "ACCEPTED", "CONFIRMED", "PROCESSING",
+                    "READY", "SCHEDULED_PICKUP", "PICKUP_SCHEDULED", "IN_TRANSIT" -> true;
+            default -> false;
+        };
     }
 
     private void updateOrderStatus(Button updateButton) {

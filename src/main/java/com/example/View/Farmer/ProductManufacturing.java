@@ -1,6 +1,7 @@
 package com.example.View.Farmer;
 
 import com.example.Controller.AuthController;
+import com.example.Controller.FirestoreProductService;
 import com.example.Controller.ImageUploadController;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
@@ -19,10 +20,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -43,14 +40,7 @@ public class ProductManufacturing {
     private static final String FIELD_BORDER = "#c5d9cc";
     private static final String CLOUDINARY_FOLDER = "dairyfarm/batches";
 
-    // Same Firebase project & key pattern as FirestoreProductService
-    private static final String PROJECT_ID = "mydairyfarm-f9925";
-    private static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";
-    private static final String COLLECTION_BASE =
-            "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
-            "/databases/(default)/documents/manufacturing_batches";
-
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final FirestoreProductService firestoreService = new FirestoreProductService();
     private final ImageUploadController imageUploader = new ImageUploadController();
 
     private VBox batchList;
@@ -430,24 +420,9 @@ public class ProductManufacturing {
         Task<List<BatchRecord>> task = new Task<>() {
             @Override
             protected List<BatchRecord> call() throws Exception {
-                HttpRequest.Builder builder = HttpRequest.newBuilder()
-                        .uri(URI.create(COLLECTION_BASE + "?key=" + API_KEY))
-                        .GET();
-                addAuthHeader(builder);
-
-                HttpResponse<String> response =
-                        httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-
-                if (response.statusCode() != 200) {
-                    throw new RuntimeException("Firestore load failed (HTTP " + response.statusCode() + ")");
-                }
-
-                JSONObject root = new JSONObject(response.body());
-                JSONArray docs = root.optJSONArray("documents");
+                JSONArray docs = firestoreService.listDocuments("manufacturing_batches", 100, true);
                 List<BatchRecord> records = new ArrayList<>();
-                if (docs == null) {
-                    return records;
-                }
+                if (docs == null) throw new IllegalStateException("Firestore could not load manufacturing batches.");
 
                 for (int i = 0; i < docs.length(); i++) {
                     JSONObject doc = docs.optJSONObject(i);
@@ -511,49 +486,28 @@ public class ProductManufacturing {
         worker.start();
     }
 
-    private boolean upsertBatchToFirestore(BatchRecord r) throws Exception {
+    private boolean saveBatchToFirestore(BatchRecord r) {
         JSONObject fields = new JSONObject()
-                .put("batchId", new JSONObject().put("stringValue", r.batchId))
-                .put("product", new JSONObject().put("stringValue", r.product))
-                .put("farmer", new JSONObject().put("stringValue", r.farmer))
-                .put("milkUsed", new JSONObject().put("doubleValue", r.milkUsed))
-                .put("quantityProduced", new JSONObject().put("doubleValue", r.quantityProduced))
-                .put("productionCost", new JSONObject().put("doubleValue", r.productionCost))
-                .put("manufactureDate", new JSONObject().put("stringValue", r.manufactureDate))
-                .put("expiryDate", new JSONObject().put("stringValue", r.expiryDate))
-                .put("processType", new JSONObject().put("stringValue", r.processType))
-                .put("ingredients", new JSONObject().put("stringValue", r.ingredients))
-                .put("processNotes", new JSONObject().put("stringValue", r.processNotes))
-                .put("qualityStatus", new JSONObject().put("stringValue", r.qualityStatus))
-                .put("qualityVerified", new JSONObject().put("booleanValue", r.qualityVerified))
-                .put("photoName", new JSONObject().put("stringValue", r.photoName))
-                .put("photoUrl", new JSONObject().put("stringValue", r.photoUrl))
-                .put("photoPublicId", new JSONObject().put("stringValue", r.photoPublicId))
-                .put("createdAt", new JSONObject().put("stringValue", Instant.now().toString()));
+                .put("batchId", FirestoreProductService.strVal(r.batchId))
+                .put("product", FirestoreProductService.strVal(r.product))
+                .put("farmer", FirestoreProductService.strVal(r.farmer))
+                .put("farmerUid", FirestoreProductService.strVal(AuthController.Session.getUid()))
+                .put("milkUsed", FirestoreProductService.doubleVal(r.milkUsed))
+                .put("quantityProduced", FirestoreProductService.doubleVal(r.quantityProduced))
+                .put("productionCost", FirestoreProductService.doubleVal(r.productionCost))
+                .put("manufactureDate", FirestoreProductService.strVal(r.manufactureDate))
+                .put("expiryDate", FirestoreProductService.strVal(r.expiryDate))
+                .put("processType", FirestoreProductService.strVal(r.processType))
+                .put("ingredients", FirestoreProductService.strVal(r.ingredients))
+                .put("processNotes", FirestoreProductService.strVal(r.processNotes))
+                .put("qualityStatus", FirestoreProductService.strVal(r.qualityStatus))
+                .put("qualityVerified", FirestoreProductService.boolVal(r.qualityVerified))
+                .put("photoName", FirestoreProductService.strVal(r.photoName))
+                .put("photoUrl", FirestoreProductService.strVal(r.photoUrl))
+                .put("photoPublicId", FirestoreProductService.strVal(r.photoPublicId))
+                .put("createdAt", FirestoreProductService.strVal(Instant.now().toString()));
 
-        JSONObject body = new JSONObject().put("fields", fields);
-
-        HttpRequest.Builder builder = HttpRequest.newBuilder()
-                .uri(URI.create(COLLECTION_BASE + "/" + r.batchId + "?key=" + API_KEY))
-                .header("Content-Type", "application/json")
-                .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString()));
-        addAuthHeader(builder);
-
-        HttpResponse<String> response =
-                httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            System.out.println("Firestore Batch Error: " + response.body());
-            return false;
-        }
-        return true;
-    }
-
-    private void addAuthHeader(HttpRequest.Builder builder) {
-        String idToken = AuthController.Session.getIdToken();
-        if (idToken != null && !idToken.isBlank()) {
-            builder.header("Authorization", "Bearer " + idToken);
-        }
+        return firestoreService.createDocument("manufacturing_batches", r.batchId, fields);
     }
 
     private String str(JSONObject f, String key) {
@@ -1001,7 +955,7 @@ public class ProductManufacturing {
                         "Saved to Firestore"
                 );
 
-                boolean saved = upsertBatchToFirestore(record);
+                boolean saved = saveBatchToFirestore(record);
                 if (!saved) {
                     throw new RuntimeException("Failed to save batch to Firestore.");
                 }

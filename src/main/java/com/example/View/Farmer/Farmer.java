@@ -23,7 +23,14 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.Background;
+import javafx.scene.layout.BackgroundFill;
+import javafx.scene.layout.BackgroundImage;
+import javafx.scene.layout.BackgroundPosition;
+import javafx.scene.layout.BackgroundRepeat;
+import javafx.scene.layout.BackgroundSize;
 import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.CornerRadii;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -36,6 +43,7 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 import java.io.File;
+import java.net.URL;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -412,6 +420,7 @@ public class Farmer extends Application {
         Button addProduct = navButton("＋", "Add product");
         Button order = navButton("🛒", "My order");
         Button earning = navButton("₹", "Earning");
+        Button aboutUs = navButton("ⓘ", "About Us");
 
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
@@ -428,11 +437,39 @@ public class Farmer extends Application {
         logout.setOnMouseExited(e -> logout.setStyle(logoutBase));
         logout.setOnAction(e -> confirmLogout());
 
-        VBox sideNav = new VBox(9, profileHeader, divider, menuHeading, dashboard, guide, milk, product, addProduct, order, earning, spacer, logout);
+        VBox sideNav = new VBox(9, profileHeader, divider, menuHeading, dashboard, guide, milk, product, addProduct, order, earning, aboutUs, spacer, logout);
         sideNav.setPadding(new Insets(20, 16, 20, 16));
         sideNav.setPrefWidth(275);
+        URL sidebarImage = getClass().getResource("/assete/sidebarImages/farmersidebar.png");
+        boolean imageLoaded = false;
+        if (sidebarImage != null) {
+            Image image = new Image(sidebarImage.toExternalForm(), false);
+            if (image.isError()) {
+                System.err.println("Could not load farmer sidebar image: " + image.getException());
+            } else {
+                BackgroundImage backgroundImage = new BackgroundImage(
+                        image,
+                        BackgroundRepeat.NO_REPEAT,
+                        BackgroundRepeat.NO_REPEAT,
+                        BackgroundPosition.CENTER,
+                        new BackgroundSize(100, 100, true, true, false, true)
+                );
+                sideNav.setBackground(new Background(
+                        new BackgroundFill[] {
+                                new BackgroundFill(Color.web(SIDEBAR_TOP), CornerRadii.EMPTY, Insets.EMPTY)
+                        },
+                        new BackgroundImage[] { backgroundImage }
+                ));
+                imageLoaded = true;
+            }
+        } else {
+            System.err.println("Farmer sidebar image not found: /assete/sidebarImages/farmersidebar.png");
+        }
+        String sidebarStyle = imageLoaded
+                ? ""
+                : "-fx-background-color: linear-gradient(to bottom, " + SIDEBAR_TOP + ", " + SIDEBAR_BOT + ");";
         sideNav.setStyle(
-                "-fx-background-color: linear-gradient(to bottom, " + SIDEBAR_TOP + ", " + SIDEBAR_BOT + ");" +
+                sidebarStyle +
                 "-fx-border-color: transparent " + LIGHT_GOLD + " transparent transparent;" +
                 "-fx-border-width: 0 1.8 0 0;" +
                 "-fx-font-family: " + FONT_FAMILY + ";"
@@ -648,6 +685,7 @@ public class Farmer extends Application {
             case "Add product" -> root.setCenter(new AddProduct().getContent());
             case "My order" -> root.setCenter(new MyOrder().getContent());
             case "Earning" -> root.setCenter(new Earning().getContent());
+            case "About Us" -> root.setCenter(new AboutUs().getContent());
             default -> { }
         }
     }

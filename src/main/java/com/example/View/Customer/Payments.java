@@ -32,7 +32,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
@@ -132,7 +135,10 @@ public class Payments {
             empty.setStyle("-fx-font-size: 15px; -fx-text-fill: #888;");
             paymentList.getChildren().add(empty);
         } else {
-            for (Payment payment : payments) {
+            List<Payment> newestFirst = payments.stream()
+                    .sorted(Comparator.comparing((Payment payment) -> payment.sortTimestamp).reversed())
+                    .toList();
+            for (Payment payment : newestFirst) {
                 paymentList.getChildren().add(createPaymentCard(payment));
             }
         }
@@ -401,14 +407,7 @@ public class Payments {
                 String today = LocalDate.now().toString();
                 String safeLinkId = paymentLinkId == null ? "" : paymentLinkId;
                 String customerUid = AuthController.Session.getUid() == null ? "" : AuthController.Session.getUid();
-
-                boolean payOk = patchFields("payments", payment.paymentId, new JSONObject()
-                        .put("status", new JSONObject().put("stringValue", "Paid"))
-                        .put("amount", new JSONObject().put("doubleValue", 0.0))
-                        .put("farmerAmount", new JSONObject().put("doubleValue", 0.0))
-                        .put("transportAmount", new JSONObject().put("doubleValue", 0.0))
-                        .put("paymentLinkId", new JSONObject().put("stringValue", safeLinkId))
-                        .put("paidAt", new JSONObject().put("stringValue", paidAt)));
+                if (!payment.customerUid.isBlank()) customerUid = payment.customerUid;
 
                 boolean orderOk = false;
                 boolean hasOrderId = payment.orderId != null
@@ -424,6 +423,13 @@ public class Payments {
                             .put("paymentLinkId", new JSONObject().put("stringValue", safeLinkId))
                             .put("farmerAmount", new JSONObject().put("doubleValue", payment.farmerAmount))
                             .put("transportAmount", new JSONObject().put("doubleValue", payment.transportAmount))
+                            .put("farmerUid", new JSONObject().put("stringValue", payment.farmerUid))
+                            .put("farmerAddress", new JSONObject().put("stringValue", payment.farmerAddress))
+                            .put("pickupAddress", new JSONObject().put("stringValue", payment.farmerAddress))
+                            .put("sourceAddress", new JSONObject().put("stringValue", payment.farmerAddress))
+                            .put("customerAddress", new JSONObject().put("stringValue", payment.customerAddress))
+                            .put("deliveryAddress", new JSONObject().put("stringValue", payment.customerAddress))
+                            .put("address", new JSONObject().put("stringValue", payment.customerAddress))
                             .put("paidAt", new JSONObject().put("stringValue", paidAt))
                             .put("confirmedAt", new JSONObject().put("stringValue", paidAt)));
                 }
@@ -437,6 +443,13 @@ public class Payments {
                             .put("paymentId", new JSONObject().put("stringValue", payment.paymentId))
                             .put("paymentLinkId", new JSONObject().put("stringValue", safeLinkId))
                             .put("customerUid", new JSONObject().put("stringValue", customerUid))
+                            .put("farmerUid", new JSONObject().put("stringValue", payment.farmerUid))
+                            .put("farmerAddress", new JSONObject().put("stringValue", payment.farmerAddress))
+                            .put("pickupAddress", new JSONObject().put("stringValue", payment.farmerAddress))
+                            .put("sourceAddress", new JSONObject().put("stringValue", payment.farmerAddress))
+                            .put("customerAddress", new JSONObject().put("stringValue", payment.customerAddress))
+                            .put("deliveryAddress", new JSONObject().put("stringValue", payment.customerAddress))
+                            .put("destinationAddress", new JSONObject().put("stringValue", payment.customerAddress))
                             .put("farmerAmount", new JSONObject().put("doubleValue", payment.farmerAmount))
                             .put("transportAmount", new JSONObject().put("doubleValue", payment.transportAmount))
                             .put("transportFeeType", new JSONObject().put("stringValue", "ONE_TIME_PER_ORDER"))
@@ -448,6 +461,14 @@ public class Payments {
                             .put("createdAt", new JSONObject().put("stringValue", paidAt))
                             .put("paidAt", new JSONObject().put("stringValue", paidAt)));
                 }
+
+                boolean payOk = hasOrderId && patchFields("payments", payment.paymentId, new JSONObject()
+                        .put("status", new JSONObject().put("stringValue", "Paid"))
+                        .put("amount", new JSONObject().put("doubleValue", 0.0))
+                        .put("farmerAmount", new JSONObject().put("doubleValue", 0.0))
+                        .put("transportAmount", new JSONObject().put("doubleValue", 0.0))
+                        .put("paymentLinkId", new JSONObject().put("stringValue", safeLinkId))
+                        .put("paidAt", new JSONObject().put("stringValue", paidAt)));
 
                 patchFields("notifications", "NOTIF-TRANSPORT-PAID-" + payment.paymentId, new JSONObject()
                         .put("targetRole", new JSONObject().put("stringValue", "TRANSPORT"))
@@ -461,7 +482,7 @@ public class Payments {
                         .put("read", new JSONObject().put("booleanValue", false))
                         .put("createdAt", new JSONObject().put("stringValue", paidAt)));
 
-                return payOk || orderOk || trReqOk;
+                return hasOrderId && orderOk && trReqOk && payOk;
             }
         };
 
@@ -600,6 +621,9 @@ public class Payments {
                     String st = str(f, "status", "Pending");
                     LocalDate dt = parseDateOrToday(str(f, "date", ""));
                     String linkId = str(f, "paymentLinkId", "");
+                    String createdAt = str(f, "createdAt", "");
+                    if (createdAt.isBlank()) createdAt = str(f, "paidAt", "");
+                    Instant sortTimestamp = parseSortTimestamp(createdAt, str(f, "date", ""));
 
                     boolean isPaid = "Paid".equalsIgnoreCase(st) || "Successful".equalsIgnoreCase(st);
                     double farmerAmt = isPaid ? 0.0 : num(f, "farmerAmount");
@@ -613,7 +637,12 @@ public class Payments {
                     }
 
                     Payment p = new Payment(payId, ordId, amt, farmerAmt, transportAmt, dt, st);
+                    p.sortTimestamp = sortTimestamp;
                     p.paymentLinkId = linkId;
+                    p.customerUid = str(f, "customerUid", "");
+                    p.farmerUid = str(f, "farmerUid", "");
+                    p.farmerAddress = str(f, "farmerAddress", "");
+                    p.customerAddress = str(f, "customerAddress", "");
                     list.add(p);
                 }
                 return list;
@@ -661,6 +690,33 @@ public class Payments {
         }
     }
 
+    private static Instant parseSortTimestamp(String raw, String fallbackDate) {
+        if (raw != null && !raw.isBlank()) {
+            String value = raw.trim();
+            try {
+                return Instant.parse(value);
+            } catch (Exception ignored) {
+                try {
+                    return OffsetDateTime.parse(value).toInstant();
+                } catch (Exception ignoredAgain) {
+                    try {
+                        return LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant();
+                    } catch (Exception ignoredDate) {
+                        // Fall back to the payment's date when its timestamp is missing or malformed.
+                    }
+                }
+            }
+        }
+        if (fallbackDate != null && !fallbackDate.isBlank()) {
+            try {
+                return LocalDate.parse(fallbackDate.trim()).atStartOfDay(ZoneOffset.UTC).toInstant();
+            } catch (Exception ignored) {
+                return Instant.EPOCH;
+            }
+        }
+        return Instant.EPOCH;
+    }
+
     private static String encodeSegment(String s) {
         return URLEncoder.encode(s.trim(), StandardCharsets.UTF_8);
     }
@@ -706,7 +762,7 @@ public class Payments {
 
     private static String str(JSONObject f, String key, String def) {
         JSONObject o = f.optJSONObject(key);
-        return o == null ? def : o.optString("stringValue", def);
+        return o == null ? def : o.optString("stringValue", o.optString("timestampValue", def));
     }
 
     private static double num(JSONObject f, String key) {
@@ -757,8 +813,13 @@ public class Payments {
         double farmerAmount;
         double transportAmount;
         LocalDate date;
+        Instant sortTimestamp;
         String status;
         String paymentLinkId = "";
+        String customerUid = "";
+        String farmerUid = "";
+        String farmerAddress = "";
+        String customerAddress = "";
 
         Payment(String paymentId, String orderId, double amount,
                 double farmerAmount, double transportAmount, LocalDate date, String status) {
@@ -768,6 +829,7 @@ public class Payments {
             this.farmerAmount = farmerAmount;
             this.transportAmount = transportAmount;
             this.date = date;
+            this.sortTimestamp = Instant.now();
             this.status = status;
         }
     }
