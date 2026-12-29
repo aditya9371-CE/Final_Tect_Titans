@@ -447,7 +447,7 @@ public class FarmerProfile {
     private void loadAvatarFromUrl(String url) {
         if (url == null || url.isBlank()) return;
         String cacheBustedUrl = url + (url.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
-        Image img = new Image(cacheBustedUrl, 240, 240, false, true);
+        Image img = new Image(cacheBustedUrl, 240, 240, false, true, true);
         img.errorProperty().addListener((obs, wasErr, isErr) -> {
             if (Boolean.TRUE.equals(isErr)) {
                 loadProfilePhotoFromAssets(savedPhotoPath);
@@ -684,45 +684,27 @@ public class FarmerProfile {
         }
 
         String sessionUid = AuthController.Session.getUid();
-        String sessionEmail = AuthController.Session.getEmail();
+        if (sessionUid == null || sessionUid.isBlank()) {
+            statusLabel.setText("●  No signed-in user ID; showing session details.");
+            return;
+        }
 
         Task<JSONObject> task = new Task<>() {
             @Override
-            protected JSONObject call() {
-                JSONArray users = firestoreService.fetchUsers();
-                if (users == null) return null;
-
-                for (int i = 0; i < users.length(); i++) {
-                    JSONObject doc = users.optJSONObject(i);
-                    if (doc == null) continue;
-                    JSONObject fields = doc.optJSONObject("fields");
-                    if (fields == null) continue;
-
-                    String docId = FirestoreProductService.extractDocId(doc.optString("name", ""), "");
-                    String uid = FirestoreProductService.getStr(fields, "uid");
-                    String email = FirestoreProductService.getStr(fields, "email");
-
-                    boolean matchesUid = sessionUid != null && !sessionUid.isBlank()
-                            && (sessionUid.equals(uid) || sessionUid.equals(docId));
-                    boolean matchesEmail = sessionEmail != null && !sessionEmail.isBlank()
-                            && sessionEmail.equalsIgnoreCase(email);
-
-                    if (matchesUid || matchesEmail) {
-                        return new JSONObject().put("docId", docId).put("fields", fields);
-                    }
-                }
-                return null;
+            protected JSONObject call() throws Exception {
+                return firestoreService.fetchUserById(sessionUid);
             }
         };
 
         task.setOnSucceeded(e -> {
             JSONObject result = task.getValue();
             if (result == null) {
-                statusLabel.setText("●  Showing active session details.");
+                statusLabel.setText("●  Profile not found; showing active session details.");
                 return;
             }
 
-            currentDocId = result.optString("docId", currentDocId);
+            currentDocId = FirestoreProductService.extractDocId(
+                    result.optString("name", ""), sessionUid);
             JSONObject f = result.optJSONObject("fields");
             if (f != null) {
                 String name = FirestoreProductService.getStr(f, "name");
@@ -756,7 +738,11 @@ public class FarmerProfile {
             statusLabel.setText("●  Profile synced with Firestore.");
         });
 
-        task.setOnFailed(e -> statusLabel.setText("●  Could not sync profile from Firestore."));
+        task.setOnFailed(e -> {
+            Throwable error = task.getException();
+            statusLabel.setText("●  Could not sync profile: "
+                    + (error == null ? "unknown error" : error.getMessage()));
+        });
 
         Thread worker = new Thread(task);
         worker.setDaemon(true);

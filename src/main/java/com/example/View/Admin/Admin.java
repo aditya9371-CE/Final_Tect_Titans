@@ -22,6 +22,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.net.URL;
 
 public class Admin extends Application {
 
@@ -141,12 +142,6 @@ public class Admin extends Application {
         VBox sidebar = new VBox(10);
         sidebar.setPadding(new Insets(24, 16, 20, 16));
         sidebar.setPrefWidth(268);
-        sidebar.setStyle(
-                "-fx-background-color: linear-gradient(to bottom, " + SIDEBAR_TOP + ", " + SIDEBAR_BOT + ");" +
-                "-fx-border-color: transparent " + BORDER_MINT + " transparent transparent;" +
-                "-fx-border-width: 0 1.6 0 0;" +
-                "-fx-font-family: " + FONT_FAMILY + ";"
-        );
 
         StackPane profileAvatar = createProfileCircleAvatar();
 
@@ -174,6 +169,39 @@ public class Admin extends Application {
                 openAdminProfilePage();
             }
         });
+
+        URL sidebarImage = getClass().getResource("/assete/sidebarImages/Admin (2).jpeg");
+        boolean imageLoaded = false;
+        if (sidebarImage != null) {
+            Image image = new Image(sidebarImage.toExternalForm(), false);
+            if (image.isError()) {
+                System.err.println("Could not load admin sidebar image: " + image.getException());
+            } else {
+                BackgroundImage backgroundImage = new BackgroundImage(
+                        image,
+                        BackgroundRepeat.NO_REPEAT,
+                        BackgroundRepeat.NO_REPEAT,
+                        BackgroundPosition.CENTER,
+                        new BackgroundSize(100, 100, true, true, false, true)
+                );
+                sidebar.setBackground(new Background(
+                        new BackgroundFill[] {
+                                new BackgroundFill(Color.web(SIDEBAR_TOP), CornerRadii.EMPTY, Insets.EMPTY)
+                        },
+                        new BackgroundImage[] { backgroundImage }
+                ));
+                imageLoaded = true;
+            }
+        } else {
+            System.err.println("Admin sidebar image not found: /assete/sidebarImages/Admin (2).jpeg");
+        }
+        String sidebarBackground = imageLoaded
+                ? ""
+                : "-fx-background-color: linear-gradient(to bottom, " + SIDEBAR_TOP + ", " + SIDEBAR_BOT + ");";
+        sidebar.setStyle(sidebarBackground
+                + "-fx-border-color: transparent " + BORDER_MINT + " transparent transparent;"
+                + "-fx-border-width: 0 1.6 0 0;"
+                + "-fx-font-family: " + FONT_FAMILY + ";");
 
         Region divider = new Region();
         divider.setPrefHeight(1.2);

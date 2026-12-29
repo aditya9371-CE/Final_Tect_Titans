@@ -4,6 +4,8 @@ classpath:C:\Users\Administrator\.m2\repository\org\openjfx\javafx-graphics\17.0
 classpath:C:\Users\Administrator\.m2\repository\org\openjfx\javafx-graphics\17.0.15\javafx-graphics-17.0.15-win.jar	5910925:1798452037790
 classpath:C:\Users\Administrator\.m2\repository\org\openjfx\javafx-base\17.0.15\javafx-base-17.0.15.jar	302:1798452036828
 classpath:C:\Users\Administrator\.m2\repository\org\openjfx\javafx-base\17.0.15\javafx-base-17.0.15-win.jar	746012:1798452037023
+classpath:C:\Users\Administrator\.m2\repository\org\openjfx\javafx-media\17.0.15\javafx-media-17.0.15.jar	303:1798529375770
+classpath:C:\Users\Administrator\.m2\repository\org\openjfx\javafx-media\17.0.15\javafx-media-17.0.15-win.jar	1121844:1798529389503
 classpath:C:\Users\Administrator\.m2\repository\org\json\json\20250517\json-20250517.jar	82710:1798135590115
 classpath:C:\Users\Administrator\.m2\repository\com\cloudinary\cloudinary-http5\2.3.2\cloudinary-http5-2.3.2.jar	14747:1792143941515
 classpath:C:\Users\Administrator\.m2\repository\com\cloudinary\cloudinary-core\2.3.2\cloudinary-core-2.3.2.jar	175011:1792143942602

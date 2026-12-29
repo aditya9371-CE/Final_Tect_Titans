@@ -577,7 +577,8 @@ public class AddProduct {
                 String docId = "PROD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
                 boolean saved = service.upsertProductWithMedia(docId, product, publicId);
                 if (!saved) {
-                    throw new RuntimeException("Product Firestore मध्ये सेव्ह होऊ शकलं नाही. Console तपासून पाहा.");
+                    throw new RuntimeException(
+                            "We couldn't save your product to the catalog. Please check your connection and try again.");
                 }
                 return product;
             }
@@ -590,7 +591,7 @@ public class AddProduct {
             showAlert(
                     Alert.AlertType.INFORMATION,
                     "Product Added",
-                    name + " Firestore मध्ये सेव्ह झालं!");
+                    name + " has been added to your product catalog successfully.");
             clearForm();
         });
 

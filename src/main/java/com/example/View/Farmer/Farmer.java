@@ -69,6 +69,7 @@ public class Farmer extends Application {
     private static final String TEXT_MUTED = "#4d6357";
 
     private final FirestoreProductService productService = new FirestoreProductService();
+    private final Map<String, AddProduct.Product> syncedProducts = new LinkedHashMap<>();
 
     private Label totalProductsVal;
     private Label totalStockVal;
@@ -80,6 +81,7 @@ public class Farmer extends Application {
     private VBox ordersBox;
     private VBox activityCard;
     private VBox ordersCard;
+    private boolean hasLoadedProducts;
 
     private static ImageView activeProfileImageView;
     private static Label activeProfileIconLabel;
@@ -253,29 +255,15 @@ public class Farmer extends Application {
 
         task.setOnSucceeded(e -> {
             List<AddProduct.Product> remote = task.getValue();
-            Map<String, AddProduct.Product> merged = new LinkedHashMap<>();
-
+            syncedProducts.clear();
             if (remote != null) {
                 for (AddProduct.Product p : remote) {
-                    merged.put(productKey(p), p);
+                    syncedProducts.put(productKey(p), p);
                 }
             }
-            for (AddProduct.Product p : AddProduct.getProducts()) {
-                merged.put(productKey(p), p);
-            }
-
+            hasLoadedProducts = true;
+            Map<String, AddProduct.Product> merged = getDashboardProducts();
             int productCount = merged.size();
-            double totalStock = 0;
-            for (AddProduct.Product p : merged.values()) {
-                totalStock += p.getQuantity();
-            }
-
-            if (totalProductsVal != null) {
-                totalProductsVal.setText(String.format("%02d", productCount));
-            }
-            if (totalStockVal != null) {
-                totalStockVal.setText(formatMoney(totalStock));
-            }
             if (syncStatusLabel != null) {
                 syncStatusLabel.setText("●  Live Synced at " + LocalTime.now().format(TIME_FMT) + "  •  " + productCount + " Products");
             }
@@ -296,17 +284,17 @@ public class Farmer extends Application {
     }
 
     private void refreshDashboardStats() {
-        int localCount = AddProduct.getProducts().size();
-        if (totalProductsVal != null && (totalProductsVal.getText().equals("00") || localCount > 0)) {
-            totalProductsVal.setText(String.format("%02d", localCount));
+        Map<String, AddProduct.Product> products = getDashboardProducts();
+        if (totalProductsVal != null) {
+            totalProductsVal.setText(String.format("%02d", products.size()));
         }
 
-        double localStock = 0;
-        for (AddProduct.Product p : AddProduct.getProducts()) {
-            localStock += p.getQuantity();
+        double totalStock = 0;
+        for (AddProduct.Product p : products.values()) {
+            totalStock += p.getQuantity();
         }
-        if (totalStockVal != null && localCount > 0) {
-            totalStockVal.setText(formatMoney(localStock));
+        if (totalStockVal != null) {
+            totalStockVal.setText(formatMoney(totalStock));
         }
 
         double earnings = 0;
@@ -347,6 +335,14 @@ public class Farmer extends Application {
                 }
             }
         }
+    }
+
+    private Map<String, AddProduct.Product> getDashboardProducts() {
+        Map<String, AddProduct.Product> products = new LinkedHashMap<>(syncedProducts);
+        for (AddProduct.Product product : AddProduct.getProducts()) {
+            products.put(productKey(product), product);
+        }
+        return products;
     }
 
     private void addActivity(String type, String detail) {
@@ -677,7 +673,9 @@ public class Farmer extends Application {
 
     private void navigate(String pageName) {
         switch (pageName) {
-            case "Dashboard" -> root.setCenter(getDashboardPage());
+            case "Dashboard" -> {
+                root.setCenter(getDashboardPage());
+            }
             case "Profile" -> root.setCenter(new FarmerProfile().getContent());
             case "Milk Guide", "My animal" -> root.setCenter(new MilkProductGuide().getContent());
             case "Milk Production" -> root.setCenter(new ProductManufacturing().getContent());
@@ -743,7 +741,10 @@ public class Farmer extends Application {
 
         VBox heroLeft = new VBox(8, badge, dashboardWelcomeLabel, tagline);
 
-        syncStatusLabel = new Label("●  Waiting for Firestore sync...");
+        int cachedProductCount = getDashboardProducts().size();
+        syncStatusLabel = new Label(hasLoadedProducts
+                ? "●  Cached farm data • " + cachedProductCount + " Products"
+                : "●  Waiting for Firestore sync...");
         syncStatusLabel.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-font-size: 13px;" +

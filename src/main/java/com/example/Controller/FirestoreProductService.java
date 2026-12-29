@@ -9,6 +9,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -609,7 +610,7 @@ public class FirestoreProductService {
                 0.0
         );
 
-        return trOk || orderOk;
+        return trOk && orderOk;
     }
 
     public boolean issueTransportDeliveryOtp(String orderId, String transportUid) {
@@ -1008,6 +1009,29 @@ public class FirestoreProductService {
 
     public JSONArray fetchUsers() {
         return listDocuments("users", 100, true);
+    }
+
+    public JSONObject fetchUserById(String uid) throws IOException, InterruptedException {
+        if (uid == null || uid.isBlank()) {
+            return null;
+        }
+
+        String url = BASE_DOCUMENTS_URL + "/users/" + encodeSegment(uid.trim()) + "?key=" + API_KEY;
+        HttpRequest.Builder request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(8))
+                .GET();
+        applyAuthHeader(request);
+
+        HttpResponse<String> response =
+                httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 404) {
+            return null;
+        }
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IOException("Firestore profile lookup failed (HTTP " + response.statusCode() + ").");
+        }
+        return new JSONObject(response.body());
     }
 
     public String fetchUserAddress(String uid) {
