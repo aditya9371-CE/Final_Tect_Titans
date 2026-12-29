@@ -163,7 +163,7 @@ public class Earning {
         Label dateCaption = new Label("TODAY");
         dateCaption.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: #f9eccd;");
 
-        Label today = new Label(LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy")));
+        Label today = new Label(LocalDate.now().format(FarmerLanguage.dateFormatter("dd MMM yyyy")));
         today.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #ffffff;");
 
         dateBox.getChildren().addAll(dateCaption, today);
@@ -595,11 +595,9 @@ public class Earning {
             remoteEntries.clear();
             remoteOrders.clear();
             Throwable error = task.getException();
+            FarmerLanguage.logError("Could not load farmer financial data", error);
             if (syncStatusLabel != null) {
-                syncStatusLabel.setText("●  Could not load financial data: "
-                        + (error == null || error.getMessage() == null
-                        ? "Firestore request failed."
-                        : error.getMessage()));
+                syncStatusLabel.setText("●  Could not load financial data. Please try again.");
             }
             renderTransactions();
             updateCharts();
@@ -621,7 +619,7 @@ public class Earning {
             transactionList.getChildren().add(transactionStrip(
                     entry.title(),
                     entry.detail(),
-                    entry.date().format(DateTimeFormatter.ofPattern("dd MMM yyyy")),
+                    entry.date().format(FarmerLanguage.dateFormatter("dd MMM yyyy")),
                     entry.status(),
                     (entry.income() ? "+₹" : "-₹") + formatMoney(entry.amount()),
                     entry.income(),
@@ -877,7 +875,7 @@ public class Earning {
             for (int i = 0; i < 7; i++) {
                 LocalDate day = start.plusDays(i);
                 buckets.add(new PeriodBucket(
-                        day.format(DateTimeFormatter.ofPattern("EEE d")),
+                        day.format(FarmerLanguage.dateFormatter("EEE d")),
                         day,
                         day.plusDays(1)
                 ));
@@ -895,7 +893,7 @@ public class Earning {
             for (int i = 0; i < 12; i++) {
                 YearMonth current = month.plusMonths(i);
                 buckets.add(new PeriodBucket(
-                        current.format(DateTimeFormatter.ofPattern("MMM")),
+                        current.format(FarmerLanguage.dateFormatter("MMM")),
                         current.atDay(1),
                         current.plusMonths(1).atDay(1)
                 ));
@@ -905,7 +903,7 @@ public class Earning {
             for (int i = 0; i < 6; i++) {
                 YearMonth current = start.plusMonths(i);
                 buckets.add(new PeriodBucket(
-                        current.format(DateTimeFormatter.ofPattern("MMM yy")),
+                        current.format(FarmerLanguage.dateFormatter("MMM yy")),
                         current.atDay(1),
                         current.plusMonths(1).atDay(1)
                 ));

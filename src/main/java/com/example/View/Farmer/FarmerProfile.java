@@ -57,6 +57,7 @@ public class FarmerProfile {
     private Button saveButton;
     private Button refreshButton;
     private Button uploadPhotoButton;
+    private ComboBox<FarmerLanguage.Language> languageBox;
 
     private String currentDocId = "";
     private String savedPhotoUrl = "";
@@ -298,6 +299,31 @@ public class FarmerProfile {
         VBox addressGroup = coloredFieldBox("Farm / Village Address", addressField, "#eaf5fb", "#155e75", "#b9d9ea");
         VBox roleGroup = coloredFieldBox("Role", roleField, "#e4f5f3", "#147d73", "#b2ded9");
 
+        Label languageLabel = new Label("Select Language");
+        languageLabel.setStyle(
+                "-fx-font-family: " + FONT_FAMILY + ";" +
+                "-fx-font-size: 12.5px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + GREEN_DARK + ";"
+        );
+        languageBox = new ComboBox<>();
+        languageBox.getItems().setAll(FarmerLanguage.Language.values());
+        languageBox.setValue(FarmerLanguage.getLanguage());
+        languageBox.setMaxWidth(Double.MAX_VALUE);
+        Button applyLanguageButton = new Button("✓   Select Language");
+        applyPopButton(
+                applyLanguageButton,
+                "linear-gradient(to right, #e4f5f3, #d3eee7)", TEAL_ACCENT,
+                "linear-gradient(to right, #d3eee7, #bce3d8)", GREEN_DARK,
+                "#a9dcd6"
+        );
+        applyLanguageButton.setOnAction(e -> {
+            FarmerLanguage.setLanguage(languageBox.getValue());
+            FarmerLanguage.apply(Farmer.getRoot());
+        });
+        VBox languageGroup = new VBox(8, languageLabel, languageBox, applyLanguageButton);
+        languageGroup.setMaxWidth(Double.MAX_VALUE);
+
         Button resetButton = new Button("↺   Reset");
         applyPopButton(
                 resetButton,
@@ -326,6 +352,7 @@ public class FarmerProfile {
                 formGrid,
                 addressGroup,
                 roleGroup,
+                languageGroup,
                 buttonBar
         );
 
@@ -340,14 +367,15 @@ public class FarmerProfile {
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.setStyle("-fx-background: " + PAGE_BG + "; -fx-background-color: " + PAGE_BG + "; -fx-border-color: transparent;");
+        FarmerLanguage.apply(scrollPane);
         return scrollPane;
     }
 
     private void handleUploadPhoto() {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Select Farmer Profile Photo");
+        chooser.setTitle(FarmerLanguage.translate("Select Farmer Profile Photo"));
         chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Image Files", "*.jpg", "*.jpeg", "*.png", "*.webp")
+                new FileChooser.ExtensionFilter(FarmerLanguage.translate("Image Files"), "*.jpg", "*.jpeg", "*.png", "*.webp")
         );
 
         File selected = chooser.showOpenDialog(avatarContainer.getScene().getWindow());
@@ -386,9 +414,10 @@ public class FarmerProfile {
 
             ImageUploadController.UploadResult res = uploadTask.getValue();
             if (res == null || !res.ok() || res.secureUrl() == null || res.secureUrl().isBlank()) {
-                String msg = (res != null && res.message() != null)
-                        ? res.message()
-                        : "Cloudinary upload failed.";
+                if (res != null && res.message() != null) {
+                    System.err.println("Farmer profile photo upload failed: " + res.message());
+                }
+                String msg = "Profile photo upload failed. Try again.";
                 setAvatarDeepStyle(false, "#d6e9f7");
                 photoStatusBadge.setText("Local Photo Active");
                 statusLabel.setText("●  " + msg);
@@ -740,8 +769,8 @@ public class FarmerProfile {
 
         task.setOnFailed(e -> {
             Throwable error = task.getException();
-            statusLabel.setText("●  Could not sync profile: "
-                    + (error == null ? "unknown error" : error.getMessage()));
+            FarmerLanguage.logError("Could not sync farmer profile", error);
+            statusLabel.setText("●  Profile synchronization failed. Please try again.");
         });
 
         Thread worker = new Thread(task);
@@ -827,6 +856,7 @@ public class FarmerProfile {
         alert.setTitle("Farmer Profile");
         alert.setHeaderText(null);
         alert.setContentText(message);
+        FarmerLanguage.translateDialog(alert);
         alert.showAndWait();
     }
 }

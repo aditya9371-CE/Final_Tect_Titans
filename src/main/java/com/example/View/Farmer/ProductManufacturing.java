@@ -472,9 +472,8 @@ public class ProductManufacturing {
         task.setOnFailed(e -> {
             batchList.getChildren().clear();
             Throwable ex = task.getException();
-            String msg = (ex != null && ex.getMessage() != null)
-                    ? ex.getMessage()
-                    : "Could not load batches from Firestore.";
+            FarmerLanguage.logError("Could not load manufacturing batches", ex);
+            String msg = "Could not load batches from Firestore. Please try again.";
             Label err = new Label(msg);
             err.setPadding(new Insets(20));
             err.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: #B42318;");
@@ -841,9 +840,9 @@ public class ProductManufacturing {
 
     private void choosePhoto() {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Choose Manufacturing Photo");
+        chooser.setTitle(FarmerLanguage.translate("Choose Manufacturing Photo"));
         chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Image Files", "*.png", "*.jpg", "*.jpeg", "*.webp")
+                new FileChooser.ExtensionFilter(FarmerLanguage.translate("Image Files"), "*.png", "*.jpg", "*.jpeg", "*.webp")
         );
 
         Stage stage = (batchList.getScene() != null) ? (Stage) batchList.getScene().getWindow() : null;
@@ -978,10 +977,8 @@ public class ProductManufacturing {
         task.setOnFailed(e -> {
             setSubmitting(false);
             Throwable ex = task.getException();
-            String msg = (ex != null && ex.getMessage() != null)
-                    ? ex.getMessage()
-                    : "Unknown error";
-            message(msg, "#B42318");
+            FarmerLanguage.logError("Could not save manufacturing batch", ex);
+            message("Could not save manufacturing batch. Please try again.", "#B42318");
         });
 
         Thread worker = new Thread(task);

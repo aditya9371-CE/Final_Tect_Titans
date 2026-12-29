@@ -276,11 +276,11 @@ public class MyOrder {
 
         task.setOnFailed(e -> {
             Throwable ex = task.getException();
-            String msg = (ex != null && ex.getMessage() != null) ? ex.getMessage() : "Sync error";
+            FarmerLanguage.logError("Could not sync farmer orders", ex);
             orders.clear();
             renderNotifications(List.of());
             if (syncStatusLabel != null) {
-                syncStatusLabel.setText("●  Firestore sync failed: " + msg);
+                syncStatusLabel.setText("●  Order synchronization failed. Please try again.");
             }
             refreshOrders();
         });
@@ -574,15 +574,15 @@ public class MyOrder {
 
     private static String formatDate(String iso) {
         if (iso == null || iso.isBlank()) {
-            return LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy"));
+            return LocalDate.now().format(FarmerLanguage.dateFormatter("dd MMM yyyy"));
         }
         try {
             return Instant.parse(iso).atZone(ZoneId.systemDefault()).toLocalDate()
-                    .format(DateTimeFormatter.ofPattern("dd MMM yyyy"));
+                    .format(FarmerLanguage.dateFormatter("dd MMM yyyy"));
         } catch (Exception ignored) {
             try {
                 return OffsetDateTime.parse(iso).toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
-                        .format(DateTimeFormatter.ofPattern("dd MMM yyyy"));
+                        .format(FarmerLanguage.dateFormatter("dd MMM yyyy"));
             } catch (Exception ignored2) {
                 return iso;
             }
@@ -804,6 +804,7 @@ public class MyOrder {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("Customer Order Details");
         dialog.setHeaderText("Order #" + order.id);
+        FarmerLanguage.translateDialog(dialog);
 
         VBox content = new VBox(13,
                 detailLine("Customer Name", order.customer),
@@ -836,6 +837,7 @@ public class MyOrder {
         confirm.setTitle("Reject Order");
         confirm.setHeaderText("Reject order #" + order.id);
         confirm.setContentText("Are you sure you want to reject this customer order?");
+        FarmerLanguage.translateDialog(confirm);
 
         Optional<ButtonType> result = confirm.showAndWait();
         if (result.isPresent() && result.get() == ButtonType.OK) {

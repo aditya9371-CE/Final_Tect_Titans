@@ -712,6 +712,7 @@ public class MyProduct {
             dialog.setTitle("Edit Product");
             dialog.setHeaderText("Edit Product Details");
             dialog.setContentText("Product name:");
+            FarmerLanguage.translateDialog(dialog);
             dialog.showAndWait().ifPresent(updatedName -> {
                 if (!updatedName.trim().isEmpty()) {
                     item.name = updatedName.trim();
@@ -739,6 +740,7 @@ public class MyProduct {
         delete.setOnAction(e -> {
             Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "Delete " + item.name + "?");
             alert.setHeaderText("Delete Product");
+            FarmerLanguage.translateDialog(alert);
             Optional<ButtonType> result = alert.showAndWait();
             if (result.isPresent() && result.get() == ButtonType.OK) {
                 items.remove(item);
@@ -859,6 +861,7 @@ public class MyProduct {
         nameDialog.setTitle("Add Product");
         nameDialog.setHeaderText("New Dairy Product");
         nameDialog.setContentText("Product name (e.g. Paneer, Ghee, Curd, Butter, Cheese, Shrikhand):");
+        FarmerLanguage.translateDialog(nameDialog);
         Optional<String> name = nameDialog.showAndWait();
         if (name.isEmpty() || name.get().trim().isEmpty()) return;
 
@@ -866,6 +869,7 @@ public class MyProduct {
         priceDialog.setTitle("Product Price");
         priceDialog.setHeaderText("Enter product price");
         priceDialog.setContentText("Price (e.g. 80):");
+        FarmerLanguage.translateDialog(priceDialog);
         Optional<String> price = priceDialog.showAndWait();
         if (price.isEmpty() || price.get().trim().isEmpty()) return;
 
@@ -873,6 +877,7 @@ public class MyProduct {
         stockDialog.setTitle("Product Stock");
         stockDialog.setHeaderText("Enter available stock");
         stockDialog.setContentText("Stock (e.g. 20):");
+        FarmerLanguage.translateDialog(stockDialog);
         Optional<String> stock = stockDialog.showAndWait();
         if (stock.isEmpty() || stock.get().trim().isEmpty()) return;
 
@@ -887,9 +892,9 @@ public class MyProduct {
         } catch (NumberFormatException ignored) { }
 
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Choose Product Photo (Optional)");
+        chooser.setTitle(FarmerLanguage.translate("Choose Product Photo (Optional)"));
         chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Image Files", "*.png", "*.jpg", "*.jpeg", "*.webp")
+                new FileChooser.ExtensionFilter(FarmerLanguage.translate("Image Files"), "*.png", "*.jpg", "*.jpeg", "*.webp")
         );
         Stage stage = (grid != null && grid.getScene() != null) ? (Stage) grid.getScene().getWindow() : null;
         File chosenPhoto = chooser.showOpenDialog(stage);
@@ -925,9 +930,11 @@ public class MyProduct {
                     }
                     saveProductToFirestoreAsync(newItem, finalPrice, "Unit", finalQty, "Units", res.secureUrl(), res.publicId());
                 } else {
-                    String errMsg = (res != null && res.message() != null) ? res.message() : "Cloudinary upload failed.";
+                    if (res != null && res.message() != null) {
+                        System.err.println("Farmer product photo upload failed: " + res.message());
+                    }
                     if (statusLabel != null) {
-                        statusLabel.setText("●  " + errMsg);
+                        statusLabel.setText("●  Product photo upload failed. Try again.");
                     }
                     saveProductToFirestoreAsync(newItem, finalPrice, "Unit", finalQty, "Units", "", "");
                 }

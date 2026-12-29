@@ -1,7 +1,6 @@
 package com.example.View.Farmer;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
+import com.example.Controller.GroqChatService;
 import javafx.animation.ScaleTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -11,16 +10,11 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.layout.*;
 import javafx.util.Duration;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.Set;
 
 /** Floating AI assistant. Place it on top of any layout inside a StackPane. */
 public class ChatBot extends VBox {
@@ -30,17 +24,15 @@ private static final String LOGO_URL = "/assete/aboutusimages/chatbot.jpg";
 
     private static final String GREEN = "#114e3e";
     private static final String GOLD = "#e3cb98";
-    private static final String API_KEY = System.getenv("ANTHROPIC_API_KEY");
-    private static final String MODEL = "claude-haiku-5-5";
     private static final Pattern OPEN_TAG = Pattern.compile("\\[\\[open:(.+?)]]");
-    private static final String[] PAGES =
-            {"Dashboard", "Milk Guide", "Milk Production", "My Product", "Add product", "My order", "Earning"};
+    private static final Set<String> PAGES = Set.of(
+            "Dashboard", "Profile", "Milk Guide", "Milk Production", "My Product",
+            "Add product", "My order", "Earning", "About Us"
+    );
 
     private final Consumer<String> openPage;
     private final Supplier<String> farmData;
-    private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(java.time.Duration.ofSeconds(10)).build();
-    private final List<JSONObject> history = new ArrayList<>();
+    private final GroqChatService chatService = new GroqChatService();
 
     private final VBox messages = new VBox(10);
     private final ScrollPane scroll = new ScrollPane(messages);
@@ -63,6 +55,7 @@ private static final String LOGO_URL = "/assete/aboutusimages/chatbot.jpg";
                 "-fx-background-radius: 31; -fx-border-radius: 31; -fx-border-color: " + GOLD + ";" +
                 "-fx-border-width: 2; -fx-cursor: hand;");
         bubble.setTooltip(new Tooltip("Ask Dairy Assistant"));
+        FarmerLanguage.apply(bubble.getTooltip());
         bubble.setOnAction(e -> toggle());
        applyLogo(bubble, 66);
           if (bubble.getGraphic() != null) {
@@ -144,6 +137,7 @@ private static final String LOGO_URL = "/assete/aboutusimages/chatbot.jpg";
         box.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) toggle();
         });
+        FarmerLanguage.apply(box);
         return box;
     }
 
@@ -189,19 +183,19 @@ private static final String LOGO_URL = "/assete/aboutusimages/chatbot.jpg";
         Thread worker = new Thread(() -> {
             String answer;
             try {
-                String data = farmData.get();
-                answer = API_KEY == null || API_KEY.isBlank()
-                        ? offlineAnswer(question, data)
-                        : aiAnswer(question, data);
+                answer = chatService.ask(question, farmData.get(), responseLanguage());
             } catch (Exception ex) {
-                answer = "I couldn't get an answer (" + ex.getMessage() + "). Check your internet and API key, then try again.";
+                FarmerLanguage.logError("Farmer assistant request failed", ex);
+                answer = "The farmer assistant is unavailable. Check the Groq configuration and try again.";
             }
             String result = answer;
             Platform.runLater(() -> {
                 Matcher m = OPEN_TAG.matcher(result);
                 String page = m.find() ? m.group(1).trim() : null;
-                reply.setText(OPEN_TAG.matcher(result).replaceAll("").trim());
-                if (page != null) openPage.accept(page);
+                reply.setText(plainText(OPEN_TAG.matcher(result).replaceAll("")));
+                if (page != null && PAGES.contains(page)) {
+                    openPage.accept(page);
+                }
                 send.setDisable(false);
             });
         });
@@ -209,66 +203,32 @@ private static final String LOGO_URL = "/assete/aboutusimages/chatbot.jpg";
         worker.start();
     }
 
-    private String aiAnswer(String question, String data) throws Exception {
-        JSONArray turns = new JSONArray();
-        history.forEach(turns::put);
-        JSONObject userTurn = turn("user", question);
-        turns.put(userTurn);
-
-        JSONObject body = new JSONObject();
-        body.put("model", MODEL);
-        body.put("max_tokens", 1000);
-        body.put("system",
-                "You are the assistant inside the My Dairy Farm app, helping a farmer. "
-                + "Answer briefly in plain text (no Markdown), in the user's language. "
-                + "Farm data: " + data + ". Never invent farm figures. "
-                + "If the user wants to go to a page, end with [[open:PAGE]], where PAGE is exactly one of: "
-                + String.join(", ", PAGES) + ".");
-        body.put("messages", turns);
-
-        HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.anthropic.com/v1/messages"))
-                .timeout(java.time.Duration.ofSeconds(40))
-                .header("content-type", "application/json")
-                .header("x-api-key", API_KEY)
-                .header("anthropic-version", "2023-06-01")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
-                .build();
-        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException("server error " + response.statusCode());
-        }
-
-        StringBuilder text = new StringBuilder();
-        JSONArray content = new JSONObject(response.body()).getJSONArray("content");
-        for (int i = 0; i < content.length(); i++) {
-            JSONObject block = content.getJSONObject(i);
-            if ("text".equals(block.getString("type"))) text.append(block.getString("text"));
-        }
-        if (text.length() == 0) throw new IllegalStateException("empty reply");
-
-        history.add(userTurn);
-        history.add(turn("assistant", text.toString()));
-        while (history.size() > 10) history.remove(0);
-        return text.toString();
+    private static String responseLanguage() {
+        return switch (FarmerLanguage.getLanguage()) {
+            case MARATHI -> "Marathi";
+            case HINDI -> "Hindi";
+            default -> "the language used by the farmer";
+        };
     }
 
-    private static JSONObject turn(String role, String content) {
-        return new JSONObject().put("role", role).put("content", content);
-    }
-
-    /** Simple keyword replies, used when no API key is set. */
-    private String offlineAnswer(String question, String data) {
-        String q = question.toLowerCase();
-        if (q.contains("summary") || q.contains("stock")) return data;
-        if (q.contains("add product")) return "Opening Add product. [[open:Add product]]";
-        if (q.contains("order")) return "Opening your orders. [[open:My order]]";
-        if (q.contains("earning")) return "Opening your earnings. [[open:Earning]]";
-        if (q.contains("my product")) return "Opening your products. [[open:My Product]]";
-        if (q.contains("production")) return "Opening Milk Production. [[open:Milk Production]]";
-        if (q.contains("paneer") || q.contains("ghee") || q.contains("curd") || q.contains("cheese")) {
-            return "Opening the Milk Guide, which has video links for this. [[open:Milk Guide]]";
+    private static String plainText(String raw) {
+        StringBuilder result = new StringBuilder();
+        boolean previousWasSpace = true;
+        for (int offset = 0; offset < raw.length();) {
+            int codePoint = raw.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            int type = Character.getType(codePoint);
+            boolean isLetterMark = type == Character.NON_SPACING_MARK
+                    || type == Character.COMBINING_SPACING_MARK
+                    || type == Character.ENCLOSING_MARK;
+            if (Character.isLetterOrDigit(codePoint) || isLetterMark) {
+                result.appendCodePoint(codePoint);
+                previousWasSpace = false;
+            } else if (Character.isWhitespace(codePoint) && !previousWasSpace) {
+                result.append(' ');
+                previousWasSpace = true;
+            }
         }
-        if (q.contains("dashboard") || q.contains("home")) return "Going to the Dashboard. [[open:Dashboard]]";
-        return "I'm in basic mode. Try \"farm summary\" or \"open earnings\". Set ANTHROPIC_API_KEY for full AI answers.";
+        return result.toString().trim();
     }
 }
