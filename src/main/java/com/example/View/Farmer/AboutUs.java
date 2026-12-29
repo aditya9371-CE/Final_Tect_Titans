@@ -3,8 +3,8 @@ package com.example.View.Farmer;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -17,12 +17,18 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.List;
 
 public class AboutUs {
     private static final String FONT_FAMILY = "'Poppins', 'Segoe UI', 'Arial', sans-serif";
     private static final String FOREST = "#103828";
     private static final String GOLD = "#e3cb98";
     private static final String MUTED = "#53695c";
+
+    private static final String PROJECT_LOGO_PATH = "/assete/logo.jpeg";
 
     public Parent getContent() {
         VBox content = new VBox(24);
@@ -79,10 +85,13 @@ public class AboutUs {
 
         VBox institutionSection = new VBox(14);
         institutionSection.getChildren().addAll(
-                sectionHeading("Core2Web — Institute"),
+                sectionHeading("Core2web — Institute"),
                 mutedText("A technology training institute focused on technical knowledge and practical programming skills.")
         );
-        institutionSection.getChildren().add(institutionCard());
+        institutionSection.getChildren().addAll(
+                institutionCard(),
+                projectTeamCard()
+        );
 
         VBox appInfo = new VBox(14);
         appInfo.setPadding(new Insets(24));
@@ -153,15 +162,15 @@ public class AboutUs {
         HBox row = new HBox(22);
         row.setAlignment(Pos.CENTER_LEFT);
         StackPane logo = imageFrame(
-                "/assete/aboutusimages/core2web.jpeg", "Core2Web Institute", 160, 150, true
+                "/assete/aboutusimages/core2web.jpeg", "Core2web Institute", 160, 150, true
         );
         VBox text = new VBox(7);
-        Label name = new Label("Core2Web");
+        Label name = new Label("Core2web");
         name.setStyle("-fx-text-fill: " + FOREST + "; -fx-font-size: 21px; -fx-font-weight: bold;");
         Label role = new Label("Institute");
         role.setStyle("-fx-text-fill: " + MUTED + "; -fx-font-size: 13px; -fx-font-weight: bold;");
         Label description = bodyText(
-                "Core2Web builds practical programming and technical skills through hands-on, industry-oriented learning."
+                "Core2web builds practical programming and technical skills through hands-on, industry-oriented learning."
         );
         text.getChildren().addAll(name, role, description);
         row.getChildren().addAll(logo, text);
@@ -173,6 +182,52 @@ public class AboutUs {
                 featureLine("Real-world project development"),
                 featureLine("Career-oriented technical skill development")
         );
+        return card;
+    }
+
+    private VBox projectTeamCard() {
+        VBox card = new VBox(12);
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.setPadding(new Insets(20));
+        card.setStyle(cardStyle("#ffffff"));
+        card.setEffect(cardShadow());
+
+        double logoWidth = 160;
+        double logoHeight = 150;
+        double gap = 22;
+
+        StackPane projectLogo = imageFrame(PROJECT_LOGO_PATH, "My Dairy Farm Logo", logoWidth, logoHeight, true);
+
+        Label projectName = new Label("My Dairy Farm");
+        projectName.setStyle("-fx-text-fill: " + FOREST + "; -fx-font-size: 22px; -fx-font-weight: bold;");
+
+        HBox topRow = new HBox(gap, projectLogo, projectName);
+        topRow.setAlignment(Pos.CENTER_LEFT);
+
+        List<String> members = List.of(
+                "Onkar dnyandev karche",
+                "Aditya vinod bansode",
+                "Tushar gajanan awachar",
+                "Aditya kumar jadhav"
+        );
+
+        VBox namesList = new VBox(8);
+        for (String member : members) {
+            Label memberLabel = new Label("•  " + member);
+            memberLabel.setStyle("-fx-text-fill: " + FOREST + "; -fx-font-size: 15px; -fx-font-weight: bold;");
+            namesList.getChildren().add(memberLabel);
+        }
+
+        // Indent members past the logo width so they sit underneath the project name
+        HBox namesRow = new HBox(gap);
+        namesRow.setAlignment(Pos.TOP_LEFT);
+        StackPane spacer = new StackPane();
+        spacer.setPrefWidth(logoWidth);
+        spacer.setMinWidth(logoWidth);
+        spacer.setMaxWidth(logoWidth);
+        namesRow.getChildren().addAll(spacer, namesList);
+
+        card.getChildren().addAll(topRow, namesRow);
         return card;
     }
 
@@ -193,16 +248,9 @@ public class AboutUs {
                 "-fx-background-radius: 16;"
         );
 
-        URL imageUrl = getClass().getResource(resourcePath);
-        if (imageUrl == null) {
-            System.err.println("About Us image not found: " + resourcePath);
-            frame.getChildren().add(fallbackLabel(accessibleName));
-            return frame;
-        }
-
-        Image image = new Image(imageUrl.toExternalForm());
-        if (image.isError()) {
-            System.err.println("Could not load About Us image " + resourcePath + ": " + image.getException());
+        Image image = loadImageWithFallback(resourcePath);
+        if (image == null || image.isError()) {
+            System.err.println("About Us image not found or failed: " + resourcePath);
             frame.getChildren().add(fallbackLabel(accessibleName));
             return frame;
         }
@@ -219,6 +267,29 @@ public class AboutUs {
         imageView.setClip(clip);
         frame.getChildren().add(imageView);
         return frame;
+    }
+
+    private Image loadImageWithFallback(String resourcePath) {
+        URL imageUrl = getClass().getResource(resourcePath);
+        if (imageUrl != null) {
+            Image img = new Image(imageUrl.toExternalForm());
+            if (!img.isError()) return img;
+        }
+
+        String rel = resourcePath.startsWith("/") ? resourcePath.substring(1) : resourcePath;
+        Path[] diskCandidates = {
+                Paths.get(rel),
+                Paths.get("src/main/resources", rel),
+                Paths.get("resources", rel),
+                Paths.get("target/classes", rel)
+        };
+        for (Path p : diskCandidates) {
+            if (Files.exists(p)) {
+                Image img = new Image(p.toUri().toString());
+                if (!img.isError()) return img;
+            }
+        }
+        return null;
     }
 
     private Label fallbackLabel(String text) {
