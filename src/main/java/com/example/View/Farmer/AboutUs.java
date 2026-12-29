@@ -14,6 +14,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 
 import java.net.URL;
@@ -82,7 +83,22 @@ public class AboutUs {
                 sectionHeading("Core2Web — Institute"),
                 mutedText("A technology training institute focused on technical knowledge and practical programming skills.")
         );
-        institutionSection.getChildren().add(institutionCard());
+        HBox teamMembers = new HBox(16,
+                teamMemberCard("Aditya Bansode", "AB", "#197a57", "#e3f5ec"),
+                teamMemberCard("Onkar Karche", "OK", "#1d6fa5", "#e5f0fa"),
+                teamMemberCard("Tushar Auchar", "TA", "#8a5a08", "#fff5dc")
+        );
+        for (javafx.scene.Node member : teamMembers.getChildren()) {
+            HBox.setHgrow(member, Priority.ALWAYS);
+        }
+
+        VBox teamSection = new VBox(14,
+                sectionHeading("Project Team"),
+                mutedText("Meet the team members behind My Dairy Farm.")
+        );
+        teamSection.getChildren().add(teamMembers);
+
+        institutionSection.getChildren().addAll(institutionCard(), teamSection);
 
         VBox appInfo = new VBox(14);
         appInfo.setPadding(new Insets(24));
@@ -173,6 +189,28 @@ public class AboutUs {
                 featureLine("Real-world project development"),
                 featureLine("Career-oriented technical skill development")
         );
+        return card;
+    }
+
+    private VBox teamMemberCard(String name, String initials, String accent, String avatarBackground) {
+        Circle avatar = new Circle(34, Color.web(avatarBackground));
+        Label initialsLabel = new Label(initials);
+        initialsLabel.setStyle("-fx-text-fill: " + accent + "; -fx-font-size: 17px; -fx-font-weight: bold;");
+        StackPane avatarBadge = new StackPane(avatar, initialsLabel);
+
+        Label nameLabel = new Label(name);
+        nameLabel.setWrapText(true);
+        nameLabel.setAlignment(Pos.CENTER);
+        nameLabel.setStyle("-fx-text-fill: " + FOREST + "; -fx-font-size: 16px; -fx-font-weight: bold;");
+        Label roleLabel = new Label("Project Team Member");
+        roleLabel.setStyle("-fx-text-fill: " + MUTED + "; -fx-font-size: 12px; -fx-font-weight: bold;");
+
+        VBox card = new VBox(10, avatarBadge, nameLabel, roleLabel);
+        card.setAlignment(Pos.CENTER);
+        card.setPadding(new Insets(20, 16, 20, 16));
+        card.setMaxWidth(Double.MAX_VALUE);
+        card.setStyle(cardStyle("#ffffff"));
+        card.setEffect(cardShadow());
         return card;
     }
 

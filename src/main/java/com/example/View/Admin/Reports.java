@@ -11,11 +11,15 @@ import javafx.scene.Node;
 import javafx.scene.chart.*;
 import javafx.scene.control.*;
 import javafx.scene.effect.DropShadow;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -419,8 +423,8 @@ public class Reports {
         manufacturingBatchTable = new TableView<>(manufacturingBatches);
         manufacturingBatchTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         manufacturingBatchTable.setPlaceholder(new Label("No manufacturing batches found."));
-        manufacturingBatchTable.setPrefHeight(340);
-        manufacturingBatchTable.setMinHeight(260);
+        manufacturingBatchTable.setPrefHeight(520);
+        manufacturingBatchTable.setMinHeight(400);
 
         TableColumn<ManufacturingBatch, String> batchIdColumn = new TableColumn<>("Batch ID");
         batchIdColumn.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("batchId"));
@@ -610,35 +614,138 @@ public class Reports {
     }
 
     private void showManufacturingBatch(ManufacturingBatch batch) {
-        String details = "Batch ID: " + batch.getBatchId()
-                + "\nFarmer: " + emptyFallback(batch.getFarmer())
-                + "\nProduct: " + emptyFallback(batch.getProduct())
-                + "\nMilk used: " + String.format("%,.2f L", batch.getMilkUsed())
-                + "\nQuantity produced: " + String.format("%,.2f", batch.getQuantityProduced())
-                + "\nProduction cost: ₹" + String.format("%,.2f", batch.getProductionCost())
-                + "\nManufacture date: " + emptyFallback(batch.getManufactureDate())
-                + "\nExpiry / best before: " + emptyFallback(batch.getExpiryDate())
-                + "\nIngredients: " + emptyFallback(batch.getIngredients())
-                + "\nProcess: " + emptyFallback(batch.getProcessType())
-                + "\nProcess notes: " + emptyFallback(batch.getProcessNotes())
-                + "\nQuality status: " + emptyFallback(batch.getQualityStatus())
-                + "\nQuality verified: " + (batch.isQualityVerified() ? "Yes" : "No")
-                + "\nPhoto name: " + emptyFallback(batch.getPhotoName())
-                + "\nPhoto URL: " + emptyFallback(batch.getPhotoUrl())
-                + "\nPhoto public ID: " + emptyFallback(batch.getPhotoPublicId())
-                + "\nCreated at: " + batch.getCreatedAt();
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Manufacturing Batch Details");
+        dialog.setHeaderText(null);
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        dialog.getDialogPane().setPrefWidth(860);
+        dialog.getDialogPane().setStyle(
+                "-fx-background-color: " + PAGE_BG + ";" +
+                "-fx-font-family: " + FONT_FAMILY + ";"
+        );
 
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("Manufacturing Batch Details");
-        alert.setHeaderText(batch.getBatchId() + " — " + emptyFallback(batch.getProduct()));
-        TextArea content = new TextArea(details);
-        content.setEditable(false);
-        content.setWrapText(true);
-        content.setPrefRowCount(16);
-        content.setPrefColumnCount(58);
-        alert.getDialogPane().setContent(content);
-        alert.getDialogPane().setPrefWidth(680);
-        alert.showAndWait();
+        Label eyebrow = new Label("MANUFACTURING BATCH");
+        eyebrow.setStyle(
+                "-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_MID + ";" +
+                "-fx-background-color: #e5f4eb; -fx-background-radius: 20; -fx-padding: 5 10;"
+        );
+        Label title = new Label(emptyFallback(batch.getProduct()));
+        title.setWrapText(true);
+        title.setStyle("-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_DARK + ";");
+        Label batchId = new Label("Batch ID  •  " + emptyFallback(batch.getBatchId()));
+        batchId.setStyle("-fx-font-size: 12px; -fx-text-fill: #62736a;");
+        VBox heading = new VBox(6, eyebrow, title, batchId);
+
+        HBox hero = new HBox(20, createBatchPhotoPreview(batch), heading);
+        hero.setAlignment(Pos.CENTER_LEFT);
+        hero.setPadding(new Insets(18));
+        hero.setStyle(
+                "-fx-background-color: linear-gradient(to right, #e1f3e8, #f3f7ed);" +
+                "-fx-background-radius: 16; -fx-border-color: #c9dfd0; -fx-border-radius: 16;"
+        );
+
+        GridPane details = new GridPane();
+        details.setHgap(12);
+        details.setVgap(12);
+        details.add(createBatchDetail("Farmer", batch.getFarmer()), 0, 0);
+        details.add(createBatchDetail("Milk used", String.format("%,.2f L", batch.getMilkUsed())), 1, 0);
+        details.add(createBatchDetail("Quantity produced", String.format("%,.2f", batch.getQuantityProduced())), 0, 1);
+        details.add(createBatchDetail("Production cost", "₹" + String.format("%,.2f", batch.getProductionCost())), 1, 1);
+        details.add(createBatchDetail("Manufacture date", batch.getManufactureDate()), 0, 2);
+        details.add(createBatchDetail("Expiry / best before", batch.getExpiryDate()), 1, 2);
+        details.add(createBatchDetail("Ingredients", batch.getIngredients()), 0, 3);
+        details.add(createBatchDetail("Process", batch.getProcessType()), 1, 3);
+        details.add(createBatchDetail("Process notes", batch.getProcessNotes()), 0, 4);
+        details.add(createBatchDetail("Quality status", batch.getQualityStatus()), 1, 4);
+        details.add(createBatchDetail("Quality verified", batch.isQualityVerified() ? "Verified" : "Not verified"), 0, 5);
+        details.add(createBatchDetail("Photo", batch.getPhotoName().isBlank() ? "Product image" : batch.getPhotoName()), 1, 5);
+        details.add(createBatchDetail("Created", batch.getCreatedAt()), 0, 6, 2, 1);
+
+        ColumnConstraints firstColumn = new ColumnConstraints();
+        firstColumn.setPercentWidth(50);
+        firstColumn.setHgrow(Priority.ALWAYS);
+        ColumnConstraints secondColumn = new ColumnConstraints();
+        secondColumn.setPercentWidth(50);
+        secondColumn.setHgrow(Priority.ALWAYS);
+        details.getColumnConstraints().addAll(firstColumn, secondColumn);
+
+        VBox content = new VBox(16, hero, details);
+        content.setPadding(new Insets(4, 8, 8, 8));
+        ScrollPane scrollPane = new ScrollPane(content);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setPrefViewportHeight(560);
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
+        dialog.getDialogPane().setContent(scrollPane);
+        dialog.showAndWait();
+    }
+
+    private StackPane createBatchPhotoPreview(ManufacturingBatch batch) {
+        Label placeholder = new Label("No image available");
+        placeholder.setWrapText(true);
+        placeholder.setAlignment(Pos.CENTER);
+        placeholder.setStyle("-fx-text-fill: #64746b; -fx-font-size: 13px; -fx-font-weight: bold;");
+
+        StackPane preview = new StackPane(placeholder);
+        preview.setMinSize(260, 170);
+        preview.setPrefSize(320, 190);
+        preview.setMaxSize(320, 190);
+        preview.setStyle(
+                "-fx-background-color: #edf3ee; -fx-background-radius: 12;" +
+                "-fx-border-color: #d4e0d7; -fx-border-radius: 12;"
+        );
+
+        String photoUrl = batch.getPhotoUrl();
+        if (photoUrl == null || photoUrl.isBlank()) {
+            return preview;
+        }
+
+        try {
+            URI uri = URI.create(photoUrl.trim());
+            String scheme = uri.getScheme();
+            if (scheme == null || !(scheme.equalsIgnoreCase("https") || scheme.equalsIgnoreCase("http"))) {
+                return preview;
+            }
+
+            Image image = new Image(uri.toString(), 640, 380, true, true, true);
+            ImageView imageView = new ImageView(image);
+            imageView.setFitWidth(320);
+            imageView.setFitHeight(190);
+            imageView.setPreserveRatio(true);
+            imageView.setSmooth(true);
+            imageView.setAccessibleText("Manufactured product image");
+
+            Rectangle clip = new Rectangle(320, 190);
+            clip.setArcWidth(24);
+            clip.setArcHeight(24);
+            imageView.setClip(clip);
+            preview.getChildren().setAll(imageView);
+            image.errorProperty().addListener((observable, oldValue, failed) -> {
+                if (failed) {
+                    preview.getChildren().setAll(placeholder);
+                }
+            });
+        } catch (IllegalArgumentException ex) {
+            System.err.println("Invalid manufacturing batch photo URL for batch " + batch.getBatchId() + ".");
+        }
+        return preview;
+    }
+
+    private VBox createBatchDetail(String label, String value) {
+        Label labelNode = new Label(label.toUpperCase(Locale.ROOT));
+        labelNode.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #6b7c72;");
+        Label valueNode = new Label(emptyFallback(value));
+        valueNode.setWrapText(true);
+        valueNode.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_DARK + ";");
+
+        VBox card = new VBox(6, labelNode, valueNode);
+        card.setPadding(new Insets(12, 14, 12, 14));
+        card.setMaxWidth(Double.MAX_VALUE);
+        card.setStyle(
+                "-fx-background-color: #ffffff; -fx-background-radius: 12;" +
+                "-fx-border-color: #e0e9e3; -fx-border-radius: 12;"
+        );
+        return card;
     }
 
     private static Instant parseBatchTimestamp(String value) {

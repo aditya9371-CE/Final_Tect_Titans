@@ -13,6 +13,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -66,7 +67,7 @@ public class BrowseProducts {
 
     public BrowseProducts() {
         createPage();
-        // जेव्हा फार्मर त्याच सेशनमध्ये नवीन प्रॉडक्ट ॲड करेल तेव्हा लगेच अपडेट होईल
+        // Update immediately when a farmer adds a product during the current session.
         AddProduct.getProducts().addListener((ListChangeListener<AddProduct.Product>) change ->
                 Platform.runLater(() -> loadProductsFromFirestore(true, false))
         );
@@ -111,13 +112,13 @@ public class BrowseProducts {
                 }
                 List<AddProduct.Product> combined = new ArrayList<>();
 
-                // १. Firestore मधून सर्व प्रॉडक्ट्स आणा
+                // 1. Load all products from Firestore.
                 List<AddProduct.Product> remote = productService.fetchAllProducts();
                 if (remote != null) {
                     combined.addAll(remote);
                 }
 
-                // २. जर फार्मरने याच सेशनमध्ये AddProduct मध्ये काही ॲड केले असेल तर तेही मर्ज करा
+                // 2. Merge in products added locally during this session.
                 List<AddProduct.Product> localFarmerProducts = new ArrayList<>(AddProduct.getProducts());
                 for (AddProduct.Product lp : localFarmerProducts) {
                     combined.add(lp);
@@ -176,7 +177,7 @@ public class BrowseProducts {
                 refreshButton.setText("Refresh");
             }
 
-            // ऑफलाईन असतानाही फार्मरने ॲड केलेले लोकल प्रॉडक्ट्स दाखवा
+            // Show locally added products even when the app is offline.
             List<Product> fallback = new ArrayList<>();
             for (AddProduct.Product p : AddProduct.getProducts()) {
                 String pack = formatPack(p.getPriceUnit(), p.getQuantity(), p.getQuantityUnit());
@@ -454,8 +455,13 @@ public class BrowseProducts {
             CartItem target = addToCart(product);
             syncCartItemToFirestoreAsync(target);
             if (statusLabel != null) {
-                statusLabel.setText(product.name + " added to cart & syncing to Firestore.");
+                statusLabel.setText(product.name + " added to your cart.");
             }
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            alert.setTitle("Added to Cart");
+            alert.setHeaderText(product.name + " added successfully");
+            alert.setContentText("This product is now in your cart.");
+            alert.showAndWait();
         });
 
         body.getChildren().addAll(name, description, pack, price, baseHint, addButton);

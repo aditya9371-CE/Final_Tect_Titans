@@ -146,6 +146,10 @@ public class ManageProducts {
         table = new TableView<>();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPlaceholder(new Label("No products found in Firestore."));
+        table.setFixedCellSize(56);
+        table.setPrefHeight(600);
+        table.setMinHeight(420);
+        table.setMaxHeight(Double.MAX_VALUE);
         table.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-background-color: transparent;" +

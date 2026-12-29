@@ -169,6 +169,9 @@ public class ManageCustomers {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPlaceholder(new Label("No registered customers found in Firestore."));
         table.setFixedCellSize(48);
+        table.setPrefHeight(600);
+        table.setMinHeight(420);
+        table.setMaxHeight(Double.MAX_VALUE);
         table.setStyle(
                 "-fx-font-family: " + FONT_FAMILY + ";" +
                 "-fx-background-color: transparent;" +

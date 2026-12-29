@@ -128,7 +128,7 @@ public class MyOrdersPage {
 
         Label subtitle = new Label(historyOnly
                 ? "Completed deliveries and their final status."
-                : "Accepted orders & schedules — Route घ्यायचा की Reject करायचा हे Transport Manager ठरवेल.");
+                : "Review accepted orders and schedules, then accept or reject each delivery request.");
         subtitle.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
 
         VBox content = new VBox(18, topBar, new VBox(4, title, subtitle), cardsContainer);
@@ -145,7 +145,7 @@ public class MyOrdersPage {
     }
 
     private void loadAcceptedOrdersFromFirestore() {
-        cardsContainer.getChildren().setAll(new Label("Firestore वरून orders लोड होत आहेत..."));
+        cardsContainer.getChildren().setAll(new Label("Loading active orders..."));
 
         Task<List<OrderCardData>> task = new Task<>() {
             @Override
@@ -332,7 +332,7 @@ public class MyOrdersPage {
             if (visibleItems.isEmpty()) {
                 Label empty = new Label(historyOnly
                         ? "No completed orders yet."
-                        : "Firestore मध्ये कोणतीही Active/Accepted Order शिल्लक नाही.");
+                        : "No active or accepted orders are available right now.");
                 empty.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
                 cardsContainer.getChildren().add(empty);
                 return;
@@ -342,9 +342,16 @@ public class MyOrdersPage {
             }
         });
 
-        task.setOnFailed(ev -> cardsContainer.getChildren().setAll(
-                new Label("Firestore डेटा वाचताना एरर: " + task.getException().getMessage())
-        ));
+        task.setOnFailed(ev -> {
+            Throwable error = task.getException();
+            System.err.println("Could not load transport orders.");
+            if (error != null) {
+                error.printStackTrace();
+            }
+            cardsContainer.getChildren().setAll(
+                    new Label("We couldn't load orders. Please check your connection and try again.")
+            );
+        });
 
         Thread t = new Thread(task);
         t.setDaemon(true);
@@ -425,7 +432,8 @@ public class MyOrdersPage {
         VBox card = new VBox(8, top, custLbl, srcLbl, dstLbl);
 
         if (hasMissingData) {
-            Label hintLbl = new Label("Note: Missing fields (" + String.join(", ", issues) + ") — Route घ्यायचा की Reject करायचा हे Transport Manager ठरवेल.");
+            Label hintLbl = new Label("Missing information: " + String.join(", ", issues)
+                    + ". Review the order details before accepting or rejecting it.");
             hintLbl.setWrapText(true);
             hintLbl.setStyle("-fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: #92400e;");
             card.getChildren().add(hintLbl);
@@ -569,8 +577,8 @@ public class MyOrdersPage {
 
         TextInputDialog dialog = new TextInputDialog(defaultReason);
         dialog.setTitle("Reject Order");
-        dialog.setHeaderText("Order " + item.orderId + " Reject करायचे का?");
-        dialog.setContentText("Reason:");
+        dialog.setHeaderText("Reject order " + item.orderId + "?");
+        dialog.setContentText("Enter a reason for rejecting this order:");
 
         dialog.showAndWait().ifPresent(reason -> {
             String finalReason = (reason == null || reason.isBlank()) ? defaultReason : reason.trim();
@@ -611,24 +619,42 @@ public class MyOrdersPage {
                             .put("read", new JSONObject().put("booleanValue", false))
                             .put("createdAt", new JSONObject().put("stringValue", now)));
 
-                    return oOk || rOk || sOk;
+                    return oOk && rOk && sOk;
                 }
             };
 
             task.setOnSucceeded(ev -> {
                 if (Boolean.TRUE.equals(task.getValue())) {
-                    new Alert(Alert.AlertType.INFORMATION, "Order " + item.orderId + " Reject झाली आहे.").showAndWait();
+                    showMessage(
+                            Alert.AlertType.INFORMATION,
+                            "Order Rejected",
+                            "Order " + item.orderId + " was rejected",
+                            "The order has been returned to the transport queue.");
                     loadAcceptedOrdersFromFirestore();
                 } else {
                     rejectBtn.setDisable(false);
                     rejectBtn.setText("Reject");
+                    showMessage(
+                            Alert.AlertType.ERROR,
+                            "Could Not Reject Order",
+                            "Order " + item.orderId + " was not updated",
+                            "Please check your connection and permissions, then try again.");
                 }
             });
 
             task.setOnFailed(ev -> {
                 rejectBtn.setDisable(false);
                 rejectBtn.setText("Reject");
-                new Alert(Alert.AlertType.ERROR, "Reject अयशस्वी: " + task.getException().getMessage()).showAndWait();
+                Throwable error = task.getException();
+                System.err.println("Could not reject order " + item.orderId + ".");
+                if (error != null) {
+                    error.printStackTrace();
+                }
+                showMessage(
+                        Alert.AlertType.ERROR,
+                        "Could Not Reject Order",
+                        "Order " + item.orderId + " could not be rejected",
+                        "Please check your connection and permissions, then try again.");
             });
 
             Thread t = new Thread(task);
@@ -655,7 +681,11 @@ public class MyOrdersPage {
 
     private void openGoogleMaps(String source, String destination) {
         if (!isValidField(source) || !isValidField(destination)) {
-            new Alert(Alert.AlertType.WARNING, "Source किंवा Destination Address उपलब्ध नाही — Google Maps उघडता येणार नाही.").showAndWait();
+            showMessage(
+                    Alert.AlertType.WARNING,
+                    "Directions Unavailable",
+                    "An order address is missing",
+                    "Add both the pickup and delivery addresses before opening directions.");
             return;
         }
         try {
@@ -669,8 +699,22 @@ public class MyOrdersPage {
                 new Alert(Alert.AlertType.INFORMATION, url).showAndWait();
             }
         } catch (Exception ex) {
-            new Alert(Alert.AlertType.ERROR, "Google Maps उघडता आला नाही: " + ex.getMessage()).showAndWait();
+            System.err.println("Could not open Google Maps directions.");
+            ex.printStackTrace();
+            showMessage(
+                    Alert.AlertType.ERROR,
+                    "Could Not Open Directions",
+                    "Google Maps could not be opened",
+                    "Please check your browser settings and try again.");
         }
+    }
+
+    private void showMessage(Alert.AlertType type, String title, String header, String message) {
+        Alert alert = new Alert(type);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        alert.setContentText(message);
+        alert.showAndWait();
     }
 
     private static boolean patchDoc(String collection, String docId, JSONObject fields) throws Exception {

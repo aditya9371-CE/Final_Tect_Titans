@@ -26,6 +26,13 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.Background;
+import javafx.scene.layout.BackgroundFill;
+import javafx.scene.layout.BackgroundImage;
+import javafx.scene.layout.BackgroundPosition;
+import javafx.scene.layout.BackgroundRepeat;
+import javafx.scene.layout.BackgroundSize;
+import javafx.scene.layout.CornerRadii;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -42,6 +49,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.net.URI;
+import java.net.URL;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -258,12 +266,38 @@ public class TransportDashboard extends Application {
         sideNav.setAlignment(Pos.TOP_LEFT);
         sideNav.setPadding(new Insets(22, 16, 22, 16));
         sideNav.setPrefWidth(275);
-        sideNav.setStyle(
-                "-fx-background-color: linear-gradient(to bottom, " + SIDEBAR_TOP + ", " + SIDEBAR_BOT + ");" +
-                "-fx-border-color: transparent #34d399 transparent transparent;" +
-                "-fx-border-width: 0 1.8 0 0;" +
-                "-fx-font-family: " + FONT_FAMILY + ";"
-        );
+        URL sidebarImage = getClass().getResource("/assete/sidebarImages/Transport.jpeg");
+        boolean imageLoaded = false;
+        if (sidebarImage != null) {
+            Image image = new Image(sidebarImage.toExternalForm(), false);
+            if (image.isError()) {
+                System.err.println("Could not load transport sidebar image: " + image.getException());
+            } else {
+                BackgroundImage backgroundImage = new BackgroundImage(
+                        image,
+                        BackgroundRepeat.NO_REPEAT,
+                        BackgroundRepeat.NO_REPEAT,
+                        BackgroundPosition.CENTER,
+                        new BackgroundSize(100, 100, true, true, false, true)
+                );
+                sideNav.setBackground(new Background(
+                        new BackgroundFill[] {
+                                new BackgroundFill(Color.web(SIDEBAR_TOP), CornerRadii.EMPTY, Insets.EMPTY)
+                        },
+                        new BackgroundImage[] { backgroundImage }
+                ));
+                imageLoaded = true;
+            }
+        } else {
+            System.err.println("Transport sidebar image not found: /assete/sidebarImages/Transport.jpeg");
+        }
+        String sidebarBackground = imageLoaded
+                ? ""
+                : "-fx-background-color: linear-gradient(to bottom, " + SIDEBAR_TOP + ", " + SIDEBAR_BOT + ");";
+        sideNav.setStyle(sidebarBackground
+                + "-fx-border-color: transparent #34d399 transparent transparent;"
+                + "-fx-border-width: 0 1.8 0 0;"
+                + "-fx-font-family: " + FONT_FAMILY + ";");
         selectButton(dashboard);
         applySavedProfileIdentity();
         return sideNav;
@@ -1037,8 +1071,8 @@ public class TransportDashboard extends Application {
     private void handleRejectRequest(String orderId, Button btn) {
         TextInputDialog dialog = new TextInputDialog();
         dialog.setTitle("Reject Transport Request");
-        dialog.setHeaderText("Order " + orderId + " पुढच्या Transport Manager कडे पाठवायचे का?");
-        dialog.setContentText("Reason (optional):");
+        dialog.setHeaderText("Reject order " + orderId + " and forward it to the next transport manager?");
+        dialog.setContentText("Enter a reason for forwarding this request (optional):");
         dialog.showAndWait().ifPresent(reason -> {
             btn.setDisable(true);
             Task<Boolean> task = new Task<>() {
@@ -1053,10 +1087,31 @@ public class TransportDashboard extends Application {
                 }
             };
             task.setOnSucceeded(ev -> {
-                if (Boolean.TRUE.equals(task.getValue())) invalidateAndReload();
-                else btn.setDisable(false);
+                if (Boolean.TRUE.equals(task.getValue())) {
+                    new Alert(Alert.AlertType.INFORMATION,
+                            "Order " + orderId + " was rejected and forwarded to the next transport manager.")
+                            .showAndWait();
+                    invalidateAndReload();
+                } else {
+                    btn.setDisable(false);
+                    new Alert(Alert.AlertType.ERROR,
+                            "We couldn't forward order " + orderId
+                                    + ". Please check your connection and permissions, then try again.")
+                            .showAndWait();
+                }
             });
-            task.setOnFailed(ev -> btn.setDisable(false));
+            task.setOnFailed(ev -> {
+                btn.setDisable(false);
+                Throwable error = task.getException();
+                System.err.println("Could not forward order " + orderId + " to the next transport manager.");
+                if (error != null) {
+                    error.printStackTrace();
+                }
+                new Alert(Alert.AlertType.ERROR,
+                        "We couldn't forward order " + orderId
+                                + ". Please check your connection and try again.")
+                        .showAndWait();
+            });
             Thread t = new Thread(task);
             t.setDaemon(true);
             t.start();

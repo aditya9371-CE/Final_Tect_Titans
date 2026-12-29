@@ -25,6 +25,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.net.URL;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -261,6 +262,38 @@ public class customer extends Application {
         sidebar.getChildren().addAll(spacer, logout);
         setActiveNav("Dashboard");
         applyProfileIdentity();
+
+        URL sidebarImage = getClass().getResource("/assete/sidebarImages/customer.jpeg");
+        boolean imageLoaded = false;
+        if (sidebarImage != null) {
+            Image image = new Image(sidebarImage.toExternalForm(), false);
+            if (image.isError()) {
+                System.err.println("Could not load customer sidebar image: " + image.getException());
+            } else {
+                BackgroundImage backgroundImage = new BackgroundImage(
+                        image,
+                        BackgroundRepeat.NO_REPEAT,
+                        BackgroundRepeat.NO_REPEAT,
+                        BackgroundPosition.CENTER,
+                        new BackgroundSize(100, 100, true, true, false, true)
+                );
+                sidebar.setBackground(new Background(
+                        new BackgroundFill[] {
+                                new BackgroundFill(Color.web(GREEN_DARK), CornerRadii.EMPTY, Insets.EMPTY)
+                        },
+                        new BackgroundImage[] { backgroundImage }
+                ));
+                imageLoaded = true;
+            }
+        } else {
+            System.err.println("Customer sidebar image not found: /assete/sidebarImages/customer.jpeg");
+        }
+        String sidebarBackground = imageLoaded
+                ? ""
+                : "-fx-background-color: linear-gradient(to bottom, " + GREEN_DARK + ", #155e47);";
+        sidebar.setStyle(sidebarBackground
+                + "-fx-border-color: transparent " + BORDER_MINT + " transparent transparent;"
+                + "-fx-border-width: 0 1.4 0 0;");
         return sidebar;
     }
 
