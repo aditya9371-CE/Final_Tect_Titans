@@ -16,6 +16,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.effect.DropShadow;
+import javafx.scene.paint.Color;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -26,6 +28,15 @@ public class ManageFarmers {
 
     private static final String GREEN_DARK = "#103828";
     private static final String GREEN_MID = "#197a57";
+    private static final String GOLD_LIGHT = "#eadcb9";
+    private static final String FONT_FAMILY = "'Poppins', 'Segoe UI', 'Arial', sans-serif";
+    private static final String[][] ROW_PALETTES = {
+            {"#e4f5ec", "#0f5c3e", "#cbead9"},
+            {"#fff5dc", "#8a5a08", "#f7e2ad"},
+            {"#e5f0fa", "#1b558a", "#cde2f5"},
+            {"#f2e9fb", "#5d2e8c", "#dfd0f2"},
+            {"#e6f6f4", "#0e665f", "#c9eae6"}
+    };
 
     private final ObservableList<Farmer> farmers = FXCollections.observableArrayList();
     private final FirestoreProductService firestoreService = new FirestoreProductService();
@@ -38,36 +49,62 @@ public class ManageFarmers {
     public VBox getContent() {
         VBox page = new VBox(18);
         page.setPadding(new Insets(28, 32, 34, 32));
-        page.setStyle("-fx-background-color: #f7faf8; -fx-font-family: 'Poppins', 'Segoe UI', 'Arial', sans-serif;");
+        page.setStyle("-fx-background-color: #f7faf8; -fx-font-family: " + FONT_FAMILY + ";");
 
+        Label eyebrow = new Label("MY DAIRY FARM  •  ADMIN DIRECTORY");
+        eyebrow.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_DARK
+                + "; -fx-background-color: #fff6dc; -fx-padding: 5 13; -fx-background-radius: 20;"
+                + "-fx-border-color: " + GOLD_LIGHT + "; -fx-border-radius: 20;");
         Label heading = new Label("Manage Farmers");
         heading.setStyle("-fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_DARK + ";");
+        Label subtitle = new Label("Review farmer accounts and their contact and farm details.");
+        subtitle.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_MID + ";");
 
         statusLabel = new Label("Loading farmer accounts from Firestore...");
         statusLabel.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_MID + ";");
 
-        VBox titleBox = new VBox(5, heading, statusLabel);
-        Button refreshButton = new Button("Refresh");
+        VBox titleBox = new VBox(5, eyebrow, heading, subtitle, statusLabel);
+        Button refreshButton = new Button("↻  Refresh");
+        refreshButton.setStyle("-fx-background-color: " + GREEN_MID + "; -fx-text-fill: white;"
+                + "-fx-font-weight: bold; -fx-padding: 10 18; -fx-background-radius: 10;"
+                + "-fx-border-color: " + GOLD_LIGHT + "; -fx-border-radius: 10; -fx-cursor: hand;");
         refreshButton.setOnAction(event -> fetchFarmers());
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox header = new HBox(12, titleBox, spacer, refreshButton);
         header.setAlignment(Pos.CENTER_LEFT);
+        header.setPadding(new Insets(22, 28, 22, 28));
+        header.setStyle("-fx-background-color: linear-gradient(to right, #c4e6d5, #e3f3ea, #f5e6c4);"
+                + "-fx-background-radius: 18; -fx-border-color: " + GOLD_LIGHT
+                + "; -fx-border-width: 1.4; -fx-border-radius: 18;");
+        header.setEffect(new DropShadow(14, 0, 4, Color.rgb(16, 56, 40, 0.09)));
 
         searchField = new TextField();
         searchField.setPromptText("Search by farmer name, UID, email, phone or address...");
+        searchField.setPrefHeight(44);
+        searchField.setStyle("-fx-background-color: white; -fx-border-color: " + GOLD_LIGHT
+                + "; -fx-border-radius: 11; -fx-background-radius: 11; -fx-padding: 7 13;"
+                + "-fx-font-size: 13px;");
         searchField.textProperty().addListener((observable, oldValue, newValue) -> filterFarmers(newValue));
 
         countLabel = new Label("Farmers: 0");
-        countLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_DARK + ";");
+        countLabel.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: " + GREEN_DARK
+                + "; -fx-background-color: #e5f4eb; -fx-padding: 10 14; -fx-background-radius: 20;");
         HBox toolbar = new HBox(14, searchField, countLabel);
+        toolbar.setPadding(new Insets(12, 14, 12, 14));
+        toolbar.setStyle("-fx-background-color: #fcfdfb; -fx-background-radius: 14;"
+                + "-fx-border-color: " + GOLD_LIGHT + "; -fx-border-radius: 14;");
         toolbar.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(searchField, Priority.ALWAYS);
 
         table = new TableView<>(farmers);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPlaceholder(new Label("No farmer accounts found."));
+        table.setFixedCellSize(52);
+        table.setPrefHeight(600);
+        table.setMinHeight(420);
+        table.setMaxHeight(Double.MAX_VALUE);
 
         TableColumn<Farmer, String> uidColumn = new TableColumn<>("Farmer ID");
         uidColumn.setCellValueFactory(new PropertyValueFactory<>("uid"));
@@ -79,13 +116,61 @@ public class ManageFarmers {
         phoneColumn.setCellValueFactory(new PropertyValueFactory<>("phone"));
         TableColumn<Farmer, String> addressColumn = new TableColumn<>("Farm Address");
         addressColumn.setCellValueFactory(new PropertyValueFactory<>("address"));
+        stylePaletteColumn(uidColumn, true);
+        stylePaletteColumn(nameColumn, false);
+        stylePaletteColumn(emailColumn, false);
+        stylePaletteColumn(phoneColumn, false);
+        stylePaletteColumn(addressColumn, false);
         table.getColumns().addAll(uidColumn, nameColumn, emailColumn, phoneColumn, addressColumn);
-        table.setStyle("-fx-background-color: white; -fx-border-color: #eadcb9; -fx-border-radius: 10;");
+        table.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-background-color: transparent;"
+                + "-fx-border-color: transparent; -fx-table-cell-border-color: transparent;");
         VBox.setVgrow(table, Priority.ALWAYS);
 
-        page.getChildren().addAll(header, toolbar, table);
+        VBox tableCard = new VBox(12, table);
+        tableCard.setPadding(new Insets(16));
+        tableCard.setStyle("-fx-background-color: #fcfdfb; -fx-background-radius: 18;"
+                + "-fx-border-color: " + GOLD_LIGHT + "; -fx-border-width: 1.4; -fx-border-radius: 18;");
+        DropShadow shadow = new DropShadow(12, 0, 4, Color.rgb(16, 56, 40, 0.08));
+        tableCard.setEffect(shadow);
+        VBox.setVgrow(tableCard, Priority.ALWAYS);
+
+        page.getChildren().addAll(header, toolbar, tableCard);
         fetchFarmers();
         return page;
+    }
+
+    private <T> void stylePaletteColumn(TableColumn<Farmer, T> column, boolean accentText) {
+        column.setCellFactory(tableColumn -> new javafx.scene.control.TableCell<>() {
+            @Override
+            protected void updateItem(T item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setStyle("-fx-background-color: transparent;");
+                    return;
+                }
+
+                int rowIndex = getTableRow() == null ? getIndex() : getTableRow().getIndex();
+                boolean selected = getTableRow() != null && getTableRow().isSelected();
+                String[] palette = ROW_PALETTES[Math.max(0, rowIndex) % ROW_PALETTES.length];
+                setText(String.valueOf(item));
+                setAlignment(Pos.CENTER);
+                setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 13.5px;"
+                        + " -fx-font-weight: bold; -fx-text-fill: "
+                        + (accentText ? palette[1] : GREEN_DARK) + "; -fx-background-color: "
+                        + (selected ? palette[2] : palette[0])
+                        + "; -fx-border-color: transparent transparent #e8dec5 transparent;"
+                        + " -fx-border-width: 0 0 1 0; -fx-padding: 8 12;");
+            }
+
+            @Override
+            public void updateSelected(boolean selected) {
+                super.updateSelected(selected);
+                if (!isEmpty() && getItem() != null) {
+                    updateItem(getItem(), false);
+                }
+            }
+        });
     }
 
     private void fetchFarmers() {

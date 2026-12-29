@@ -32,8 +32,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
@@ -46,6 +48,8 @@ public class Payments {
 
     private static final String GREEN = "#114e3e";
     private static final String LIGHT_GREEN = "#37a987";
+    private static final DateTimeFormatter PAYMENT_TIME_FORMAT =
+            DateTimeFormatter.ofPattern("hh:mm a").withZone(ZoneId.systemDefault());
 
     public static final String PROJECT_ID = "dairyfarm-superx";
     public static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwEY";
@@ -129,15 +133,16 @@ public class Payments {
         if (paymentList == null) return;
         double prevVvalue = scrollPane != null ? scrollPane.getVvalue() : 0.0;
         paymentList.getChildren().clear();
+        List<Payment> newestFirst = payments.stream()
+                .filter(Payments::isHistoryPayment)
+                .sorted(Comparator.comparing((Payment payment) -> payment.sortTimestamp).reversed())
+                .toList();
 
-        if (payments.isEmpty()) {
-            Label empty = new Label("No payment history available.");
+        if (newestFirst.isEmpty()) {
+            Label empty = new Label("No payment history with a positive amount is available.");
             empty.setStyle("-fx-font-size: 15px; -fx-text-fill: #888;");
             paymentList.getChildren().add(empty);
         } else {
-            List<Payment> newestFirst = payments.stream()
-                    .sorted(Comparator.comparing((Payment payment) -> payment.sortTimestamp).reversed())
-                    .toList();
             for (Payment payment : newestFirst) {
                 paymentList.getChildren().add(createPaymentCard(payment));
             }
@@ -152,14 +157,17 @@ public class Payments {
     private void updateTotal() {
         if (totalLabel == null) return;
         double total = payments.stream()
+                .filter(Payments::isHistoryPayment)
                 .filter(p -> !p.status.equalsIgnoreCase("Cancelled"))
                 .mapToDouble(p -> p.amount)
                 .sum();
         double farmerTotal = payments.stream()
+                .filter(Payments::isHistoryPayment)
                 .filter(p -> !p.status.equalsIgnoreCase("Cancelled"))
                 .mapToDouble(p -> p.farmerAmount)
                 .sum();
         double transportTotal = payments.stream()
+                .filter(Payments::isHistoryPayment)
                 .filter(p -> !p.status.equalsIgnoreCase("Cancelled"))
                 .mapToDouble(p -> p.transportAmount)
                 .sum();
@@ -175,10 +183,6 @@ public class Payments {
         boolean isPaid = "Paid".equalsIgnoreCase(payment.status)
                 || "Successful".equalsIgnoreCase(payment.status);
 
-        double displayAmount = isPaid ? 0.0 : payment.amount;
-        double displayFarmer = isPaid ? 0.0 : payment.farmerAmount;
-        double displayTransport = isPaid ? 0.0 : payment.transportAmount;
-
         VBox card = new VBox(10);
         card.setPadding(new Insets(18));
         card.setStyle(
@@ -188,12 +192,12 @@ public class Payments {
                 "-fx-border-radius: 12;"
         );
 
-        Label amount = new Label("₹" + String.format("%.2f", displayAmount));
+        Label amount = new Label("₹" + String.format("%.2f", payment.amount));
         amount.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: " + GREEN + ";");
 
         Label splitInfo = new Label(
-                "Farmer (100%): ₹" + String.format("%.2f", displayFarmer) +
-                "  |  Transport (20%): ₹" + String.format("%.2f", displayTransport)
+                "Farmer (100%): ₹" + String.format("%.2f", payment.farmerAmount) +
+                "  |  Transport (20%): ₹" + String.format("%.2f", payment.transportAmount)
         );
         splitInfo.setStyle("-fx-text-fill: #3f5248; -fx-font-size: 12.5px; -fx-font-weight: bold;");
 
@@ -210,11 +214,20 @@ public class Payments {
                 "-fx-text-fill: " + getStatusColor(isPaid ? "Successful" : payment.status) + ";"
         );
 
+        String timeText = payment.sortTimestamp == null || Instant.EPOCH.equals(payment.sortTimestamp)
+                ? "Time unavailable"
+                : PAYMENT_TIME_FORMAT.format(payment.sortTimestamp);
+        Label time = new Label(timeText);
+        time.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + GREEN
+                + "; -fx-background-color: #e8f4ed; -fx-padding: 5 9; -fx-background-radius: 12;");
+
         HBox topRow = new HBox(12);
         topRow.setAlignment(Pos.CENTER_LEFT);
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        topRow.getChildren().addAll(amount, gap, status);
+        VBox paymentMeta = new VBox(5, time, status);
+        paymentMeta.setAlignment(Pos.CENTER_RIGHT);
+        topRow.getChildren().addAll(amount, gap, paymentMeta);
 
         Label cardMsg = new Label(isPaid ? "Successful ✅ Payment verified & Paid!" : "");
         cardMsg.setVisible(isPaid);
@@ -545,7 +558,7 @@ public class Payments {
 
             payNowBtn.setVisible(false);
             payNowBtn.setManaged(false);
-            updateTotal();
+            refreshPaymentsUI();
 
             if (statusLabel != null) {
                 statusLabel.setText("Successful • Payment verified & sent to Transport.");
@@ -621,9 +634,10 @@ public class Payments {
                     String st = str(f, "status", "Pending");
                     LocalDate dt = parseDateOrToday(str(f, "date", ""));
                     String linkId = str(f, "paymentLinkId", "");
+                    String paidAt = str(f, "paidAt", "");
                     String createdAt = str(f, "createdAt", "");
-                    if (createdAt.isBlank()) createdAt = str(f, "paidAt", "");
-                    Instant sortTimestamp = parseSortTimestamp(createdAt, str(f, "date", ""));
+                    String paymentTimestamp = paidAt.isBlank() ? createdAt : paidAt;
+                    Instant sortTimestamp = parseSortTimestamp(paymentTimestamp, str(f, "date", ""));
 
                     boolean isPaid = "Paid".equalsIgnoreCase(st) || "Successful".equalsIgnoreCase(st);
                     double farmerAmt = isPaid ? 0.0 : num(f, "farmerAmount");
@@ -679,6 +693,10 @@ public class Payments {
         BigDecimal farmer = total.divide(divisor, 2, RoundingMode.HALF_UP);
         BigDecimal transport = total.subtract(farmer).setScale(2, RoundingMode.HALF_UP);
         return new double[]{farmer.doubleValue(), transport.doubleValue()};
+    }
+
+    private static boolean isHistoryPayment(Payment payment) {
+        return payment != null && Double.isFinite(payment.amount) && payment.amount > 0.0;
     }
 
     private static LocalDate parseDateOrToday(String raw) {

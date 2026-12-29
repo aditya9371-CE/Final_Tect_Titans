@@ -55,6 +55,7 @@ public class MyCart {
     private final FirestoreProductService firestoreService = new FirestoreProductService();
 
     private VBox content;
+    private ScrollPane rootScroll;
     private VBox cartItemsBox;
     private Label farmerSubtotalLabel;
     private Label transportFeeLabel;
@@ -66,7 +67,7 @@ public class MyCart {
     }
 
     public Parent getContent() {
-        return content;
+        return rootScroll;
     }
 
     private void createPage() {
@@ -181,6 +182,13 @@ public class MyCart {
 
         content.getChildren().addAll(headerBox, cartItemsBox, summaryBox);
         refreshCart();
+
+        rootScroll = new ScrollPane(content);
+        rootScroll.setFitToWidth(true);
+        rootScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        rootScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        rootScroll.setStyle("-fx-background: " + PAGE_BG + "; -fx-background-color: " + PAGE_BG
+                + "; -fx-border-color: transparent;");
     }
 
     private void refreshCart() {
