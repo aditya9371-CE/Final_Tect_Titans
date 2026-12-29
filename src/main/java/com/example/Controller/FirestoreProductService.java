@@ -13,21 +13,18 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.security.SecureRandom;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class FirestoreProductService {
 
-    // public static final String PROJECT_ID = "mydairyfarm-f9925";
-    // public static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";  //main project 
-
-     private static final String PROJECT_ID = "dairyfarm-superx";
-     private static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwE";
-
-    // public static final String PROJECT_ID = "farm-f2";
-    // public static final String API_KEY = "AIzaSyALv9fwO7V_0zAcrlrCB2ipjD9eCwOl5oM"; 
+    public static final String PROJECT_ID = "dairyfarm-superx";
+    public static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwE";
 
     private static final String BASE_DOCUMENTS_URL =
             "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
@@ -37,6 +34,7 @@ public class FirestoreProductService {
             BASE_DOCUMENTS_URL + "/products?key=" + API_KEY;
 
     private static final long CACHE_TTL_MS = 15_000L;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private static final class CacheEntry {
         final JSONArray docs;
@@ -73,6 +71,8 @@ public class FirestoreProductService {
         if (product == null) return false;
         try {
             JSONObject fields = productFields(product, "");
+            String farmerAddress = fetchUserAddress(product.getFarmerUid());
+            if (!farmerAddress.isBlank()) fields.put("farmerAddress", strVal(farmerAddress));
             JSONObject body = new JSONObject().put("fields", fields);
 
             HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
@@ -106,6 +106,10 @@ public class FirestoreProductService {
     public boolean upsertProductWithMedia(String docId, Product product, String photoPublicId) {
         if (product == null) return false;
         JSONObject fields = productFields(product, photoPublicId);
+        String farmerAddress = fetchUserAddress(product.getFarmerUid());
+        if (!farmerAddress.isBlank()) {
+            fields.put("farmerAddress", strVal(farmerAddress));
+        }
         fields.put("updatedAt", strVal(Instant.now().toString()));
         return patchDocument("products", docId, fields);
     }
@@ -146,6 +150,12 @@ public class FirestoreProductService {
                         description,
                         imagePath.isBlank() ? null : imagePath
                 ));
+                list.get(list.size() - 1).setFarmerUid(firstNonBlank(
+                        getStr(fields, "farmerUid"),
+                        getStr(fields, "farmerId"),
+                        getStr(fields, "ownerUid"),
+                        getStr(fields, "createdByUid")
+                ));
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -165,6 +175,7 @@ public class FirestoreProductService {
                 .put("description", strVal(product.getDescription()))
                 .put("imagePath", strVal(img))
                 .put("imageUrl", strVal(img))
+                .put("farmerUid", strVal(product.getFarmerUid()))
                 .put("photoPublicId", strVal(photoPublicId == null ? "" : photoPublicId))
                 .put("createdAt", strVal(Instant.now().toString()));
     }
@@ -178,6 +189,17 @@ public class FirestoreProductService {
             String pack,
             int quantity
     ) {
+        return upsertCartItem(docId, name, price, pack, quantity, "");
+    }
+
+    public boolean upsertCartItem(
+            String docId,
+            String name,
+            double price,
+            String pack,
+            int quantity,
+            String farmerUid
+    ) {
         double total = price * quantity;
         JSONObject fields = new JSONObject()
                 .put("name", strVal(name))
@@ -185,6 +207,7 @@ public class FirestoreProductService {
                 .put("pack", strVal(pack))
                 .put("quantity", longVal(quantity))
                 .put("total", doubleVal(total))
+                .put("farmerUid", strVal(farmerUid))
                 .put("updatedAt", strVal(Instant.now().toString()));
         return patchDocument("cart_items", docId, fields);
     }
@@ -210,12 +233,40 @@ public class FirestoreProductService {
             String paymentStatus,
             JSONArray itemsArray
     ) {
+        return upsertOrder(
+                orderId, customerName, summary, quantitySummary,
+                "Kothrud, Pune, Maharashtra", address,
+                totalAmount, orderStatus, paymentStatus, itemsArray
+        );
+    }
+
+    public boolean upsertOrder(
+            String orderId,
+            String customerName,
+            String summary,
+            String quantitySummary,
+            String farmerAddress,
+            String customerAddress,
+            double totalAmount,
+            String orderStatus,
+            String paymentStatus,
+            JSONArray itemsArray
+    ) {
+        String cleanCustomerAddr = (customerAddress == null || customerAddress.isBlank())
+                ? "Pune, Maharashtra" : customerAddress.trim();
+        String cleanFarmerAddr = (farmerAddress == null || farmerAddress.isBlank())
+                ? "Kothrud, Pune, Maharashtra" : farmerAddress.trim();
+
         JSONObject fields = new JSONObject()
                 .put("orderId", strVal(orderId))
                 .put("customerName", strVal(customerName == null || customerName.isBlank() ? "Customer" : customerName))
                 .put("summary", strVal(summary))
                 .put("quantitySummary", strVal(quantitySummary == null || quantitySummary.isBlank() ? "Cart Pack" : quantitySummary))
-                .put("address", strVal(address == null || address.isBlank() ? "Pune, Maharashtra" : address))
+                .put("address", strVal(cleanCustomerAddr))
+                .put("customerAddress", strVal(cleanCustomerAddr))
+                .put("deliveryAddress", strVal(cleanCustomerAddr))
+                .put("farmerAddress", strVal(cleanFarmerAddr))
+                .put("pickupAddress", strVal(cleanFarmerAddr))
                 .put("totalAmount", doubleVal(totalAmount))
                 .put("orderStatus", strVal(orderStatus))
                 .put("paymentStatus", strVal(paymentStatus))
@@ -451,7 +502,8 @@ public class FirestoreProductService {
         JSONObject fields = orderDoc != null ? orderDoc.optJSONObject("fields") : null;
 
         String customer = fields != null ? getStr(fields, "customerName") : "Customer";
-        String address = fields != null ? getStr(fields, "address") : "Pune, Maharashtra";
+        String farmerAddress = fields != null ? getStr(fields, "farmerAddress") : "";
+        String customerAddress = fields != null ? getStr(fields, "customerAddress") : "";
         String summary = fields != null ? getStr(fields, "summary") : "Dairy Order";
         double totalLitres = extractOrderLitresOrCount(fields);
 
@@ -460,7 +512,11 @@ public class FirestoreProductService {
                 .put("pickupId", strVal(pickupId))
                 .put("orderId", strVal(cleanOrderId))
                 .put("farmerName", strVal(customer.isBlank() ? cleanOrderId : customer + " (" + cleanOrderId + ")"))
-                .put("routeSlot", strVal(address.isBlank() ? "Delivery Route" : address))
+                .put("routeSlot", strVal("Delivery Route"))
+                .put("farmerAddress", strVal(farmerAddress))
+                .put("pickupAddress", strVal(farmerAddress))
+                .put("customerAddress", strVal(customerAddress))
+                .put("deliveryAddress", strVal(customerAddress))
                 .put("summary", strVal(summary))
                 .put("litres", doubleVal(totalLitres > 0 ? totalLitres : 1.0))
                 .put("status", strVal("Scheduled"))
@@ -556,6 +612,229 @@ public class FirestoreProductService {
         return trOk || orderOk;
     }
 
+    public boolean issueTransportDeliveryOtp(String orderId, String transportUid) {
+        if (orderId == null || orderId.isBlank() || transportUid == null || transportUid.isBlank()) return false;
+        String cleanOrderId = orderId.trim();
+        JSONObject orderDoc = getDocument("orders", cleanOrderId);
+        JSONObject orderFields = orderDoc == null ? null : orderDoc.optJSONObject("fields");
+        JSONObject requestDoc = getDocument("transport_requests", "TR-REQ-" + cleanOrderId);
+        JSONObject requestFields = requestDoc == null ? null : requestDoc.optJSONObject("fields");
+        if (orderFields == null || requestFields == null
+                || !isAssignedTransport(orderFields, requestFields, transportUid)
+                || "DELIVERED".equalsIgnoreCase(getStr(orderFields, "orderStatus"))
+                || isDeliveryClosed(orderFields, requestFields)
+                || getStr(orderFields, "customerUid").isBlank()) {
+            return false;
+        }
+
+        String currentOtp = getStr(orderFields, "deliveryOtp");
+        if ("PENDING".equalsIgnoreCase(getStr(orderFields, "deliveryOtpStatus"))
+                && !currentOtp.isBlank()) {
+            try {
+                if (Instant.now().isBefore(Instant.parse(getStr(orderFields, "deliveryOtpExpiresAt")))) {
+                    return true;
+                }
+            } catch (DateTimeParseException ignored) {
+            }
+        }
+
+        String otp = String.format("%04d", SECURE_RANDOM.nextInt(10_000));
+        Instant now = Instant.now();
+        JSONObject otpFields = new JSONObject()
+                .put("deliveryOtp", strVal(otp))
+                .put("deliveryOtpStatus", strVal("PENDING"))
+                .put("deliveryOtpSentAt", strVal(now.toString()))
+                .put("deliveryOtpExpiresAt", strVal(now.plusSeconds(600).toString()))
+                .put("updatedAt", strVal(now.toString()));
+        return patchDocument("orders", cleanOrderId, otpFields);
+    }
+
+    public boolean verifyTransportDeliveryOtp(String orderId, String transportUid, String otp) {
+        if (orderId == null || orderId.isBlank() || transportUid == null || transportUid.isBlank()
+                || otp == null || !otp.trim().matches("\\d{4}")) {
+            return false;
+        }
+        String cleanOrderId = orderId.trim();
+        JSONObject orderDoc = getDocument("orders", cleanOrderId);
+        JSONObject orderFields = orderDoc == null ? null : orderDoc.optJSONObject("fields");
+        JSONObject requestDoc = getDocument("transport_requests", "TR-REQ-" + cleanOrderId);
+        JSONObject requestFields = requestDoc == null ? null : requestDoc.optJSONObject("fields");
+        if (orderFields == null || requestFields == null
+                || !isAssignedTransport(orderFields, requestFields, transportUid)
+                || "DELIVERED".equalsIgnoreCase(getStr(orderFields, "orderStatus"))
+                || isDeliveryClosed(orderFields, requestFields)
+                || !"PENDING".equalsIgnoreCase(getStr(orderFields, "deliveryOtpStatus"))
+                || !getStr(orderFields, "deliveryOtp").equals(otp.trim())) {
+            return false;
+        }
+
+        Instant now = Instant.now();
+        try {
+            if (!now.isBefore(Instant.parse(getStr(orderFields, "deliveryOtpExpiresAt")))) return false;
+        } catch (DateTimeParseException ex) {
+            return false;
+        }
+        return patchDocument("orders", cleanOrderId, new JSONObject()
+                .put("deliveryOtpStatus", strVal("VERIFIED"))
+                .put("deliveryOtpVerifiedAt", strVal(now.toString()))
+                .put("updatedAt", strVal(now.toString())));
+    }
+
+    public boolean completeTransportDelivery(String orderId, String transportUid, String transportName) {
+        if (orderId == null || orderId.isBlank() || transportUid == null || transportUid.isBlank()) return false;
+        String cleanOrderId = orderId.trim();
+        JSONObject orderDoc = getDocument("orders", cleanOrderId);
+        JSONObject orderFields = orderDoc == null ? null : orderDoc.optJSONObject("fields");
+        JSONObject requestDoc = getDocument("transport_requests", "TR-REQ-" + cleanOrderId);
+        JSONObject requestFields = requestDoc == null ? null : requestDoc.optJSONObject("fields");
+        if (orderFields == null || requestFields == null) return false;
+        String orderStatus = getStr(orderFields, "orderStatus");
+        boolean alreadyDelivered = "DELIVERED".equalsIgnoreCase(orderStatus);
+        if (!isAssignedTransport(orderFields, requestFields, transportUid)) return false;
+
+        Instant now = Instant.now();
+        if (!alreadyDelivered) {
+            if (isDeliveryClosed(orderFields, requestFields)
+                    || !"VERIFIED".equalsIgnoreCase(getStr(orderFields, "deliveryOtpStatus"))) {
+                return false;
+            }
+        }
+
+        double amount = getNum(orderFields, "transportAmount");
+        if (amount <= 0.0) amount = getNum(requestFields, "transportAmount");
+        if (amount <= 0.0) return false;
+        JSONObject priorEarning = getDocument("transport_earnings", "TE-" + cleanOrderId);
+        JSONObject priorEarningFields = priorEarning == null ? null : priorEarning.optJSONObject("fields");
+        if (priorEarningFields != null
+                && (!transportUid.equals(getStr(priorEarningFields, "transportUid"))
+                || !cleanOrderId.equals(getStr(priorEarningFields, "orderId"))
+                || Math.abs(amount - getNum(priorEarningFields, "amount")) >= 0.005)) {
+            return false;
+        }
+
+        JSONObject deliveredFields = new JSONObject()
+                .put("orderStatus", strVal("DELIVERED"))
+                .put("deliveredAt", strVal(now.toString()))
+                .put("updatedAt", strVal(now.toString()));
+        if (!alreadyDelivered) {
+            deliveredFields.put("deliveryOtp", strVal(""))
+                    .put("deliveryOtpStatus", strVal("VERIFIED"))
+                    .put("deliveryOtpVerifiedAt", strVal(now.toString()));
+        }
+        JSONObject requestUpdate = new JSONObject()
+                .put("status", strVal("DELIVERED"))
+                .put("deliveryStatus", strVal("DELIVERED"))
+                .put("deliveredAt", strVal(now.toString()))
+                .put("updatedAt", strVal(now.toString()));
+
+        boolean orderOk = patchDocument("orders", cleanOrderId, deliveredFields);
+        boolean requestOk = patchDocument("transport_requests", "TR-REQ-" + cleanOrderId, requestUpdate);
+        JSONObject scheduleDoc = getDocument("transport_schedules", "SCH-" + cleanOrderId);
+        boolean scheduleOk = scheduleDoc == null || patchDocument("transport_schedules", "SCH-" + cleanOrderId,
+                new JSONObject().put("status", strVal("DELIVERED"))
+                        .put("deliveredAt", strVal(now.toString())).put("updatedAt", strVal(now.toString())));
+        if (!orderOk || !requestOk || !scheduleOk) return false;
+
+        JSONObject earning = new JSONObject()
+                .put("earningId", strVal("TE-" + cleanOrderId))
+                .put("orderId", strVal(cleanOrderId))
+                .put("transportUid", strVal(transportUid.trim()))
+                .put("transportName", strVal(transportName))
+                .put("amount", doubleVal(amount))
+                .put("status", strVal("CREDITED"))
+                .put("currency", strVal("INR"))
+                .put("date", strVal(LocalDate.now().toString()))
+                .put("createdAt", strVal(now.toString()));
+        boolean earningOk = upsertTransportEarning("TE-" + cleanOrderId, earning);
+        if (earningOk) {
+            patchDocument("orders", cleanOrderId, new JSONObject()
+                    .put("transportPayoutStatus", strVal("CREDITED"))
+                    .put("transportEarningId", strVal("TE-" + cleanOrderId)));
+        }
+        return earningOk;
+    }
+
+    private boolean isAssignedTransport(JSONObject orderFields, JSONObject requestFields, String transportUid) {
+        String assignedOrderUid = firstNonBlank(
+                getStr(orderFields, "assignedDriverUid"),
+                getStr(orderFields, "assignedTransportUid")
+        );
+        String assignedRequestUid = firstNonBlank(
+                getStr(requestFields, "driverUid"),
+                getStr(requestFields, "assignedToUid")
+        );
+        return (!assignedOrderUid.isBlank() && transportUid.equals(assignedOrderUid)
+                || !assignedRequestUid.isBlank() && transportUid.equals(assignedRequestUid))
+                && (assignedOrderUid.isBlank() || transportUid.equals(assignedOrderUid))
+                && (assignedRequestUid.isBlank() || transportUid.equals(assignedRequestUid));
+    }
+
+    private boolean isDeliveryClosed(JSONObject orderFields, JSONObject requestFields) {
+        String orderStatus = getStr(orderFields, "orderStatus").toUpperCase();
+        String requestStatus = getStr(requestFields, "status").toUpperCase();
+        return orderStatus.contains("CANCEL")
+                || orderStatus.contains("REJECT")
+                || orderStatus.contains("COMPLET")
+                || requestStatus.contains("CANCEL")
+                || requestStatus.contains("REJECT")
+                || "REJECTED".equalsIgnoreCase(getStr(orderFields, "transportDecision"))
+                || "REJECTED".equalsIgnoreCase(getStr(requestFields, "transportDecision"));
+    }
+
+    private boolean upsertTransportEarning(String earningId, JSONObject fields) {
+        JSONObject body = new JSONObject().put("fields", fields);
+        JSONObject existing = getDocument("transport_earnings", earningId);
+        if (existing != null) {
+            JSONObject existingFields = existing.optJSONObject("fields");
+            return existingFields != null
+                    && getStr(existingFields, "transportUid")
+                    .equals(fields.optJSONObject("transportUid").optString("stringValue", ""))
+                    && getStr(existingFields, "orderId")
+                    .equals(fields.optJSONObject("orderId").optString("stringValue", ""))
+                    && Math.abs(getNum(existingFields, "amount")
+                    - fields.optJSONObject("amount").optDouble("doubleValue", 0.0)) < 0.005;
+        }
+        try {
+            String url = BASE_DOCUMENTS_URL + "/transport_earnings?documentId="
+                    + encodeSegment(earningId) + "&key=" + API_KEY;
+            HttpRequest.Builder request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(12))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+            applyAuthHeader(request);
+            HttpResponse<String> response = httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                JSONObject raced = getDocument("transport_earnings", earningId);
+                JSONObject racedFields = raced == null ? null : raced.optJSONObject("fields");
+                if (racedFields != null
+                        && fields.optJSONObject("transportUid").optString("stringValue", "")
+                        .equals(getStr(racedFields, "transportUid"))
+                        && fields.optJSONObject("orderId").optString("stringValue", "")
+                        .equals(getStr(racedFields, "orderId"))
+                        && Math.abs(getNum(racedFields, "amount")
+                        - fields.optJSONObject("amount").optDouble("doubleValue", 0.0)) < 0.005) {
+                    return true;
+                }
+                System.out.println("Firestore Create [transport_earnings/" + earningId + "] Status: "
+                        + response.statusCode() + " -> " + response.body());
+                return false;
+            }
+            invalidateCache("transport_earnings");
+            return true;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value.trim();
+        }
+        return "";
+    }
+
     private double extractOrderLitresOrCount(JSONObject orderFields) {
         if (orderFields == null) return 0.0;
         JSONObject itemsField = orderFields.optJSONObject("items");
@@ -596,12 +875,7 @@ public class FirestoreProductService {
 
     // ==================== PAYMENTS ====================
 
-    public boolean upsertPayment(
-            String paymentId,
-            String orderId,
-            double amount,
-            String status
-    ) {
+    public boolean upsertPayment(String paymentId, String orderId, double amount, String status) {
         JSONObject fields = new JSONObject()
                 .put("paymentId", strVal(paymentId))
                 .put("orderId", strVal(orderId))
@@ -653,6 +927,59 @@ public class FirestoreProductService {
         return listDocuments("notifications", 100, true);
     }
 
+    public boolean submitProductionGuideReport(
+            String farmerUid,
+            String farmerName,
+            String productName,
+            String videoUrl
+    ) {
+        if (farmerUid == null || farmerUid.isBlank()
+                || productName == null || productName.isBlank()
+                || videoUrl == null || videoUrl.isBlank()) {
+            return false;
+        }
+
+        String reportId = "PG-" + UUID.randomUUID();
+        String now = Instant.now().toString();
+        JSONObject fields = new JSONObject()
+                .put("reportId", strVal(reportId))
+                .put("reportType", strVal("MILK_PRODUCT_GUIDE"))
+                .put("farmerUid", strVal(farmerUid.trim()))
+                .put("farmerName", strVal(farmerName == null ? "" : farmerName.trim()))
+                .put("productName", strVal(productName.trim()))
+                .put("videoUrl", strVal(videoUrl.trim()))
+                .put("date", strVal(LocalDate.now().toString()))
+                .put("createdAt", strVal(now));
+        JSONObject body = new JSONObject().put("fields", fields);
+
+        try {
+            String url = BASE_DOCUMENTS_URL + "/ProductionGuide?documentId="
+                    + encodeSegment(reportId) + "&key=" + API_KEY;
+            HttpRequest.Builder request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(12))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+            applyAuthHeader(request);
+
+            HttpResponse<String> response = httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                System.out.println("Firestore Create [ProductionGuide/" + reportId + "] Status: "
+                        + response.statusCode() + " -> " + response.body());
+                return false;
+            }
+            invalidateCache("ProductionGuide");
+            return true;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public JSONArray fetchProductionGuideReports() {
+        return listDocuments("ProductionGuide", 100, true);
+    }
+
     // ==================== EARNINGS ====================
 
     public boolean recordEarning(
@@ -681,6 +1008,46 @@ public class FirestoreProductService {
 
     public JSONArray fetchUsers() {
         return listDocuments("users", 100, true);
+    }
+
+    public String fetchUserAddress(String uid) {
+        if (uid == null || uid.isBlank()) return "";
+        JSONArray users = listDocuments("users", 100, false);
+        if (users == null) return "";
+        for (int i = 0; i < users.length(); i++) {
+            JSONObject doc = users.optJSONObject(i);
+            JSONObject fields = doc == null ? null : doc.optJSONObject("fields");
+            if (fields == null) continue;
+            String docId = extractDocId(doc.optString("name", ""), "");
+            if (uid.equals(getStr(fields, "uid")) || uid.equals(docId)) {
+                String address = getStr(fields, "address");
+                return address.isBlank() ? getStr(fields, "farmAddress") : address;
+            }
+        }
+        return "";
+    }
+
+    public boolean updateFarmerProductAddresses(String farmerUid, String address) {
+        if (farmerUid == null || farmerUid.isBlank() || address == null || address.isBlank()) {
+            return false;
+        }
+        JSONArray products = listDocuments("products", 200, true);
+        if (products == null) return false;
+        boolean updated = true;
+        for (int i = 0; i < products.length(); i++) {
+            JSONObject doc = products.optJSONObject(i);
+            JSONObject fields = doc == null ? null : doc.optJSONObject("fields");
+            if (fields == null || !farmerUid.equals(firstNonBlank(
+                    getStr(fields, "farmerUid"),
+                    getStr(fields, "farmerId"),
+                    getStr(fields, "ownerUid"),
+                    getStr(fields, "createdByUid")
+            ))) continue;
+            String productId = extractDocId(doc.optString("name", ""), "");
+            updated &= patchDocument("products", productId, new JSONObject()
+                    .put("farmerAddress", strVal(address)));
+        }
+        return updated;
     }
 
     // ==================== LOW-LEVEL REST HELPERS ====================
@@ -796,6 +1163,9 @@ public class FirestoreProductService {
         try {
             String url = BASE_DOCUMENTS_URL + "/" + encodeSegment(collection.trim()) + "/" + encodeSegment(docId.trim())
                     + "?key=" + API_KEY;
+            for (String fieldPath : fields.keySet()) {
+                url += "&updateMask.fieldPaths=" + encodeSegment(fieldPath);
+            }
             JSONObject body = new JSONObject().put("fields", fields);
 
             HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
@@ -811,6 +1181,35 @@ public class FirestoreProductService {
 
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 System.out.println("Firestore Patch [" + collection + "/" + docId + "] Status: "
+                        + response.statusCode() + " -> " + response.body());
+                return false;
+            }
+            invalidateCache(collection);
+            return true;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public boolean createDocument(String collection, String docId, JSONObject fields) {
+        if (collection == null || collection.isBlank() || docId == null || docId.isBlank() || fields == null) {
+            return false;
+        }
+        try {
+            String url = BASE_DOCUMENTS_URL + "/" + encodeSegment(collection.trim())
+                    + "?documentId=" + encodeSegment(docId.trim()) + "&key=" + API_KEY;
+            JSONObject body = new JSONObject().put("fields", fields);
+            HttpRequest.Builder request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(12))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+            applyAuthHeader(request);
+
+            HttpResponse<String> response = httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                System.out.println("Firestore Create [" + collection + "/" + docId + "] Status: "
                         + response.statusCode() + " -> " + response.body());
                 return false;
             }

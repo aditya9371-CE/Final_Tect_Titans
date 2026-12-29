@@ -1,6 +1,7 @@
 package com.example.View.Farmer;
 
 import com.example.Controller.AuthController;
+import com.example.Controller.FirestoreProductService;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
@@ -15,22 +16,17 @@ import org.json.JSONObject;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class MyOrder {
@@ -46,15 +42,10 @@ public class MyOrder {
 
     private static final BigDecimal TRANSPORT_RATE = new BigDecimal("0.20");
 
-    private static final String PROJECT_ID = "mydairyfarm-f9925";
-    private static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";
-    private static final String FIRESTORE_BASE = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
-            "/databases/(default)/documents";
-
-    private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
-
     private static final ObservableList<Order> orders = FXCollections.observableArrayList();
     private static final Map<String, String> PENDING_STATUS_UPDATES = new ConcurrentHashMap<>();
+
+    private final FirestoreProductService firestoreService = new FirestoreProductService();
 
     public static void updateOrderStatus(String orderId, String newStatus) {
         if (orderId == null || orderId.isBlank() || "N/A".equalsIgnoreCase(orderId))
@@ -85,6 +76,7 @@ public class MyOrder {
     private Label deliveredValue;
 
     public ScrollPane getContent() {
+        orders.clear();
 
         BorderPane page = new BorderPane();
         page.setStyle("-fx-background-color: " + BG + "; -fx-font-family: " + FONT_FAMILY + ";");
@@ -121,7 +113,7 @@ public class MyOrder {
         title.setStyle("-fx-font-family: " + FONT_FAMILY
                 + "; -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
 
-        Label subtitle = new Label("Paid & Transport-accepted orders ready for Farmer Accept / Reject.");
+        Label subtitle = new Label("Orders placed for your farm, with live status and payment updates.");
         subtitle.setStyle("-fx-font-family: " + FONT_FAMILY
                 + "; -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #2e4d3f;");
 
@@ -188,7 +180,7 @@ public class MyOrder {
 
         statusFilter = new ComboBox<>(
                 FXCollections.observableArrayList(
-                        "All Orders", "New", "Processing",
+                        "All Orders", "Pending", "Processing",
                         "Ready", "Delivered", "Cancelled"));
         statusFilter.setValue("All Orders");
         statusFilter.setPrefHeight(46);
@@ -214,12 +206,12 @@ public class MyOrder {
         searchField.textProperty().addListener((obs, oldValue, newValue) -> refreshOrders());
         statusFilter.valueProperty().addListener((obs, oldValue, newValue) -> refreshOrders());
 
-        Label listTitle = new Label("Customer Orders");
+        Label listTitle = new Label("Orders for Your Farm");
         listTitle.setStyle("-fx-font-family: " + FONT_FAMILY
                 + "; -fx-font-size: 23px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
 
         Label listSubtitle = new Label(
-                "Accepting an order credits Farmer Earnings (100%) and Transport Wallet Fee (20%).");
+                "Accepting an order credits Farmer Earnings; Transport earnings are credited after delivery.");
         listSubtitle.setStyle("-fx-font-family: " + FONT_FAMILY
                 + "; -fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
 
@@ -263,7 +255,7 @@ public class MyOrder {
             @Override
             protected SyncPayload call() throws Exception {
                 List<Order> remoteOrders = fetchOrders();
-                List<NotificationItem> notifications = fetchNotifications();
+                List<NotificationItem> notifications = fetchNotifications(remoteOrders);
                 return new SyncPayload(remoteOrders, notifications);
             }
         };
@@ -285,6 +277,8 @@ public class MyOrder {
         task.setOnFailed(e -> {
             Throwable ex = task.getException();
             String msg = (ex != null && ex.getMessage() != null) ? ex.getMessage() : "Sync error";
+            orders.clear();
+            renderNotifications(List.of());
             if (syncStatusLabel != null) {
                 syncStatusLabel.setText("●  Firestore sync failed: " + msg);
             }
@@ -349,67 +343,95 @@ public class MyOrder {
     }
 
     private List<Order> fetchOrders() throws Exception {
-        List<Order> result = new ArrayList<>();
-        HttpRequest.Builder builder = HttpRequest.newBuilder()
-                .uri(URI.create(FIRESTORE_BASE + "/orders?pageSize=200&key=" + API_KEY))
-                .GET();
-        attachAuthHeader(builder);
-
-        HttpResponse<String> resp = HTTP_CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new RuntimeException("HTTP " + resp.statusCode());
+        String farmerUid = AuthController.Session.getUid();
+        if (farmerUid == null || farmerUid.isBlank()) {
+            throw new IllegalStateException("Farmer account identity is missing. Please sign in again.");
         }
 
-        JSONObject root = new JSONObject(resp.body());
-        JSONArray docs = root.optJSONArray("documents");
-        if (docs == null) return result;
+        List<Order> result = new ArrayList<>();
+        JSONArray docs = firestoreService.fetchAllOrders(true);
+        if (docs == null) {
+            throw new IllegalStateException("Could not load orders from Firestore.");
+        }
 
         for (int i = 0; i < docs.length(); i++) {
             JSONObject doc = docs.optJSONObject(i);
             if (doc == null) continue;
             JSONObject f = doc.optJSONObject("fields");
             if (f == null) continue;
+            if (!belongsToFarmer(f, farmerUid)) continue;
 
             String docName = doc.optString("name", "");
             String fallbackId = docName.contains("/")
                     ? docName.substring(docName.lastIndexOf('/') + 1)
                     : "ORD-" + i;
 
-            String id = str(f, "orderId", fallbackId);
-            String payment = str(f, "paymentStatus", "Pending");
-            String transportDecision = str(f, "transportDecision", "PENDING");
-            String rawStatus = str(f, "orderStatus", "New");
-
-            // Farmer only sees Paid orders once Delivery Boy accepts (or already accepted/processing/delivered)
-            boolean isPaid = "Paid".equalsIgnoreCase(payment);
+            String id = firstNonBlank(str(f, "orderId", ""), fallbackId);
+            String payment = firstNonBlank(str(f, "paymentStatus", ""), "Pending");
+            String transportDecision = firstNonBlank(str(f, "transportDecision", ""), "PENDING");
+            String rawStatus = firstNonBlank(str(f, "orderStatus", ""), str(f, "status", ""), "PENDING");
+            String normalizedStatus = rawStatus.trim().toUpperCase(Locale.ROOT);
+            boolean paid = "PAID".equalsIgnoreCase(payment) || "SUCCESS".equalsIgnoreCase(payment);
             boolean transportAccepted = "ACCEPTED".equalsIgnoreCase(transportDecision)
-                    || "WAITING_FARMER_APPROVAL".equalsIgnoreCase(rawStatus)
-                    || "PROCESSING".equalsIgnoreCase(rawStatus)
-                    || "READY".equalsIgnoreCase(rawStatus)
-                    || "DELIVERED".equalsIgnoreCase(rawStatus);
-            if (!isPaid || !transportAccepted) continue;
+                    || Set.of("WAITING_FARMER_APPROVAL", "PROCESSING", "READY",
+                    "READY_FOR_PICKUP", "DELIVERED")
+                    .contains(normalizedStatus);
+            boolean farmerCanAct = paid && transportAccepted;
 
-            String customer = str(f, "customerName", "Customer");
+            String customer = firstNonBlank(str(f, "customerName", ""), "Customer");
             double amount = num(f, "totalAmount");
+            if (amount <= 0.0) amount = num(f, "amount");
             double farmerAmount = num(f, "farmerAmount");
             double transportAmount = num(f, "transportAmount");
             if (farmerAmount <= 0.0 && amount > 0.0) {
                 BigDecimal total = BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP);
                 BigDecimal farmer = total.divide(BigDecimal.ONE.add(TRANSPORT_RATE), 2, RoundingMode.HALF_UP);
                 farmerAmount = farmer.doubleValue();
-                transportAmount = total.subtract(farmer).setScale(2, RoundingMode.HALF_UP).doubleValue();
+                if (transportAmount <= 0.0) {
+                    transportAmount = total.subtract(farmer).setScale(2, RoundingMode.HALF_UP).doubleValue();
+                }
             }
 
             String status = mapOrderStatus(rawStatus);
-            String address = str(f, "address", "Address not provided");
-            String createdAt = formatDate(str(f, "createdAt", ""));
+            String address = firstNonBlank(str(f, "deliveryAddress", ""), str(f, "address", ""),
+                    "Address not provided");
+            String createdAt = formatDate(firstNonBlank(str(f, "createdAt", ""), str(f, "date", "")));
             ParsedItems parsed = parseItemsArray(f, str(f, "summary", ""), str(f, "quantitySummary", ""));
 
             result.add(new Order(
                     id, customer, parsed.products, parsed.quantity,
-                    amount, farmerAmount, transportAmount, payment, status, address, createdAt));
+                    amount, farmerAmount, transportAmount, payment, status, address, createdAt, farmerCanAct));
         }
         return result;
+    }
+
+    private boolean belongsToFarmer(JSONObject fields, String farmerUid) {
+        String orderFarmerUid = firstNonBlank(
+                str(fields, "farmerUid", ""),
+                str(fields, "farmerId", ""),
+                str(fields, "ownerUid", ""),
+                str(fields, "createdByUid", "")
+        );
+        if (!orderFarmerUid.isBlank()) {
+            return farmerUid.equals(orderFarmerUid);
+        }
+
+        JSONObject itemsField = fields.optJSONObject("items");
+        JSONObject arrayValue = itemsField == null ? null : itemsField.optJSONObject("arrayValue");
+        JSONArray values = arrayValue == null ? null : arrayValue.optJSONArray("values");
+        if (values == null) return false;
+        for (int i = 0; i < values.length(); i++) {
+            JSONObject entry = values.optJSONObject(i);
+            JSONObject mapValue = entry == null ? null : entry.optJSONObject("mapValue");
+            JSONObject itemFields = mapValue == null ? null : mapValue.optJSONObject("fields");
+            if (itemFields == null) continue;
+            String itemFarmerUid = firstNonBlank(
+                    str(itemFields, "farmerUid", ""),
+                    str(itemFields, "farmerId", "")
+            );
+            if (farmerUid.equals(itemFarmerUid)) return true;
+        }
+        return false;
     }
 
     private ParsedItems parseItemsArray(JSONObject fields, String fallbackSummary, String fallbackQty) {
@@ -442,27 +464,29 @@ public class MyOrder {
         return new ParsedItems(prodText, qtyText);
     }
 
-    private List<NotificationItem> fetchNotifications() throws Exception {
+    private List<NotificationItem> fetchNotifications(List<Order> farmerOrders) throws Exception {
         List<NotificationItem> result = new ArrayList<>();
-        HttpRequest.Builder builder = HttpRequest.newBuilder()
-                .uri(URI.create(FIRESTORE_BASE + "/notifications?pageSize=200&key=" + API_KEY))
-                .GET();
-        attachAuthHeader(builder);
-
-        HttpResponse<String> resp = HTTP_CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) return result;
-
-        JSONObject root = new JSONObject(resp.body());
-        JSONArray docs = root.optJSONArray("documents");
-        if (docs == null) return result;
+        JSONArray docs = firestoreService.listDocuments("notifications", 100, true);
+        if (docs == null) {
+            System.err.println("Could not load farmer notifications from Firestore.");
+            return result;
+        }
+        Set<String> farmerOrderIds = farmerOrders.stream()
+                .map(order -> order.id.toUpperCase(Locale.ROOT))
+                .collect(java.util.stream.Collectors.toSet());
+        String farmerUid = AuthController.Session.getUid();
 
         for (int i = 0; i < docs.length(); i++) {
             JSONObject doc = docs.optJSONObject(i);
             if (doc == null) continue;
             JSONObject f = doc.optJSONObject("fields");
             if (f == null) continue;
-            String role = str(f, "targetRole", "FARMER");
+            String role = firstNonBlank(str(f, "targetRole", ""), "FARMER");
             if (!"FARMER".equalsIgnoreCase(role)) continue;
+            String notificationFarmerUid = str(f, "farmerUid", "");
+            String notificationOrderId = str(f, "orderId", "").toUpperCase(Locale.ROOT);
+            if (!notificationFarmerUid.isBlank() && !farmerUid.equals(notificationFarmerUid)) continue;
+            if (notificationFarmerUid.isBlank() && !farmerOrderIds.contains(notificationOrderId)) continue;
             result.add(new NotificationItem(str(f, "type", "ORDER"), str(f, "message", "Order update")));
         }
         return result;
@@ -487,17 +511,9 @@ public class MyOrder {
                 patchDoc("earnings", "ERN-" + order.id, new JSONObject()
                         .put("earningId", new JSONObject().put("stringValue", "ERN-" + order.id))
                         .put("orderId", new JSONObject().put("stringValue", order.id))
+                        .put("farmerUid", new JSONObject().put("stringValue", AuthController.Session.getUid()))
                         .put("amount", new JSONObject().put("doubleValue", order.farmerAmount))
                         .put("status", new JSONObject().put("stringValue", "Paid"))
-                        .put("date", new JSONObject().put("stringValue", today))
-                        .put("createdAt", new JSONObject().put("stringValue", now)));
-
-                patchDoc("transport_earnings", "TRN-" + order.id, new JSONObject()
-                        .put("earningId", new JSONObject().put("stringValue", "TRN-" + order.id))
-                        .put("orderId", new JSONObject().put("stringValue", order.id))
-                        .put("amount", new JSONObject().put("doubleValue", order.transportAmount))
-                        .put("rate", new JSONObject().put("doubleValue", 0.20))
-                        .put("status", new JSONObject().put("stringValue", "Wallet Credited"))
                         .put("date", new JSONObject().put("stringValue", today))
                         .put("createdAt", new JSONObject().put("stringValue", now)));
 
@@ -508,7 +524,7 @@ public class MyOrder {
                         .put("amount", new JSONObject().put("doubleValue", order.farmerAmount))
                         .put("message", new JSONObject().put("stringValue",
                                 "Accepted " + order.id + "! Farmer share ₹" + String.format("%.2f", order.farmerAmount)
-                                        + " & Transport 20% ₹" + String.format("%.2f", order.transportAmount) + " credited."))
+                                        + " credited. Transport earnings are credited after delivery."))
                         .put("read", new JSONObject().put("booleanValue", false))
                         .put("createdAt", new JSONObject().put("stringValue", now)));
 
@@ -537,38 +553,19 @@ public class MyOrder {
         t.start();
     }
 
-    private static boolean patchDoc(String collection, String docId, JSONObject fields) throws Exception {
+    private boolean patchDoc(String collection, String docId, JSONObject fields) {
         if (docId == null || docId.isBlank()) return false;
-        JSONObject body = new JSONObject().put("fields", fields);
-        StringBuilder mask = new StringBuilder();
-        Iterator<String> it = fields.keys();
-        while (it.hasNext()) {
-            mask.append("&updateMask.fieldPaths=").append(URLEncoder.encode(it.next(), StandardCharsets.UTF_8));
-        }
-        String url = FIRESTORE_BASE + "/" + URLEncoder.encode(collection, StandardCharsets.UTF_8)
-                + "/" + URLEncoder.encode(docId, StandardCharsets.UTF_8) + "?key=" + API_KEY + mask;
-        HttpRequest.Builder req = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .header("Content-Type", "application/json")
-                .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString()));
-        attachAuthHeader(req);
-        HttpResponse<String> resp = HTTP_CLIENT.send(req.build(), HttpResponse.BodyHandlers.ofString());
-        return resp.statusCode() >= 200 && resp.statusCode() < 300;
-    }
-
-    private static void attachAuthHeader(HttpRequest.Builder builder) {
-        String token = AuthController.Session.getIdToken();
-        if (token != null && !token.isBlank()) {
-            builder.header("Authorization", "Bearer " + token);
-        }
+        return firestoreService.patchDocument(collection, docId, fields);
     }
 
     private static String mapOrderStatus(String raw) {
         if (raw == null) return "New";
-        return switch (raw.trim().toUpperCase()) {
-            case "PENDING_PAYMENT", "NEW", "PENDING", "WAITING_FARMER_APPROVAL" -> "New";
+        return switch (raw.trim().toUpperCase(Locale.ROOT)) {
+            case "PENDING_PAYMENT", "PENDING_PA", "PENDING", "NEW", "PENDING_TRANSPORT",
+                    "WAITING_FOR_TRANSPORT", "WAITING_TRANSPORT",
+                    "WAITING_FARMER_APPROVAL", "PENDING_FARMER_APPROVAL" -> "New";
             case "CONFIRMED", "PROCESSING", "PAID" -> "Processing";
-            case "READY" -> "Ready";
+            case "READY", "READY_FOR_PICKUP" -> "Ready";
             case "DELIVERED" -> "Delivered";
             case "CANCELLED", "REJECTED" -> "Cancelled";
             default -> raw;
@@ -597,6 +594,13 @@ public class MyOrder {
         if (o == null) return def;
         String val = o.optString("stringValue", "");
         return val.isBlank() ? def : val;
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value.trim();
+        }
+        return "";
     }
 
     private static double num(JSONObject f, String key) {
@@ -645,7 +649,7 @@ public class MyOrder {
         readyValue.setText(String.valueOf(count("Ready")));
         deliveredValue.setText(String.valueOf(count("Delivered")));
 
-        String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase();
+        String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
         String selectedStatus = statusFilter.getValue();
         int shown = 0;
 
@@ -653,7 +657,10 @@ public class MyOrder {
             boolean matchesSearch = order.id.toLowerCase().contains(query)
                     || order.customer.toLowerCase().contains(query)
                     || order.products.toLowerCase().contains(query);
-            boolean matchesStatus = selectedStatus == null || selectedStatus.equals("All Orders") || order.status.equals(selectedStatus);
+            boolean matchesStatus = selectedStatus == null
+                    || selectedStatus.equals("All Orders")
+                    || ("Pending".equals(selectedStatus) && "New".equals(order.status))
+                    || order.status.equals(selectedStatus);
             if (matchesSearch && matchesStatus) {
                 orderList.getChildren().add(createOrderCard(order));
                 shown++;
@@ -661,7 +668,7 @@ public class MyOrder {
         }
 
         if (shown == 0) {
-            Label empty = new Label("No Transport-accepted paid orders waiting for Farmer approval yet.");
+            Label empty = new Label("No orders found for this farmer.");
             empty.setStyle("-fx-font-family: " + FONT_FAMILY + "; -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
             empty.setPadding(new Insets(25));
             orderList.getChildren().add(empty);
@@ -735,8 +742,9 @@ public class MyOrder {
                 "linear-gradient(to right, #d98e1a, #f0ad3e)", "#ffffff", "linear-gradient(to right, #965d08, #b8730d)", LIGHT_GOLD);
 
         viewDetails.setOnAction(e -> showDetails(order));
-        accept.setDisable(!order.status.equals("New"));
-        reject.setDisable(order.status.equals("Delivered") || order.status.equals("Cancelled"));
+        accept.setDisable(!order.farmerCanAct || !order.status.equals("New"));
+        reject.setDisable(!order.farmerCanAct
+                || order.status.equals("Delivered") || order.status.equals("Cancelled"));
         ready.setDisable(!order.status.equals("Processing"));
         delivered.setDisable(!order.status.equals("Ready"));
 
@@ -911,13 +919,15 @@ public class MyOrder {
     private static class Order {
         String id, customer, products, quantity, payment, status, address, date;
         double amount, farmerAmount, transportAmount;
+        boolean farmerCanAct;
 
         Order(String id, String customer, String products, String quantity,
                 double amount, double farmerAmount, double transportAmount,
-                String payment, String status, String address, String date) {
+                String payment, String status, String address, String date, boolean farmerCanAct) {
             this.id = id; this.customer = customer; this.products = products; this.quantity = quantity;
             this.amount = amount; this.farmerAmount = farmerAmount; this.transportAmount = transportAmount;
             this.payment = payment; this.status = status; this.address = address; this.date = date;
+            this.farmerCanAct = farmerCanAct;
         }
     }
 }

@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 public class ChatBot extends VBox {
 
     
-private static final String LOGO_URL = "assete/image.png";
+private static final String LOGO_URL = "/assete/aboutusimages/chatbot.jpg";
 
     private static final String GREEN = "#114e3e";
     private static final String GOLD = "#e3cb98";

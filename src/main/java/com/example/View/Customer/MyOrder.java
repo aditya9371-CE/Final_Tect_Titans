@@ -219,7 +219,7 @@ public class MyOrder {
                 + "; -fx-font-size: 23px; -fx-font-weight: bold; -fx-text-fill: " + FOREST_DARK + ";");
 
         Label listSubtitle = new Label(
-                "Accepting an order credits Farmer Earnings (100%) and Transport Wallet Fee (20%).");
+                "Accepting an order credits Farmer Earnings; Transport earnings are credited after delivery.");
         listSubtitle.setStyle("-fx-font-family: " + FONT_FAMILY
                 + "; -fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: " + TEXT_MUTED + ";");
 
@@ -492,15 +492,6 @@ public class MyOrder {
                         .put("date", new JSONObject().put("stringValue", today))
                         .put("createdAt", new JSONObject().put("stringValue", now)));
 
-                patchDoc("transport_earnings", "TRN-" + order.id, new JSONObject()
-                        .put("earningId", new JSONObject().put("stringValue", "TRN-" + order.id))
-                        .put("orderId", new JSONObject().put("stringValue", order.id))
-                        .put("amount", new JSONObject().put("doubleValue", order.transportAmount))
-                        .put("rate", new JSONObject().put("doubleValue", 0.20))
-                        .put("status", new JSONObject().put("stringValue", "Wallet Credited"))
-                        .put("date", new JSONObject().put("stringValue", today))
-                        .put("createdAt", new JSONObject().put("stringValue", now)));
-
                 patchDoc("notifications", "NOTIF-CONFIRMED-" + order.id, new JSONObject()
                         .put("targetRole", new JSONObject().put("stringValue", "FARMER"))
                         .put("orderId", new JSONObject().put("stringValue", order.id))
@@ -508,7 +499,7 @@ public class MyOrder {
                         .put("amount", new JSONObject().put("doubleValue", order.farmerAmount))
                         .put("message", new JSONObject().put("stringValue",
                                 "Accepted " + order.id + "! Farmer share ₹" + String.format("%.2f", order.farmerAmount)
-                                        + " & Transport 20% ₹" + String.format("%.2f", order.transportAmount) + " credited."))
+                                        + " credited. Transport earnings are credited after delivery."))
                         .put("read", new JSONObject().put("booleanValue", false))
                         .put("createdAt", new JSONObject().put("stringValue", now)));
 

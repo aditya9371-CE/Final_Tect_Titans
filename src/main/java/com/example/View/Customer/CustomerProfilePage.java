@@ -623,11 +623,16 @@ public class CustomerProfilePage {
         Task<Boolean> task = new Task<>() {
             @Override
             protected Boolean call() {
+                String customerUid = AuthController.Session.getUid();
+                if (customerUid == null || customerUid.isBlank()) customerUid = currentDocId;
                 JSONObject fields = new JSONObject()
+                        .put("uid", FirestoreProductService.strVal(customerUid))
+                        .put("customerUid", FirestoreProductService.strVal(customerUid))
                         .put("name", FirestoreProductService.strVal(name))
                         .put("email", FirestoreProductService.strVal(emailField.getText().trim()))
                         .put("phone", FirestoreProductService.strVal(phone))
                         .put("address", FirestoreProductService.strVal(address))
+                        .put("deliveryAddress", FirestoreProductService.strVal(address))
                         .put("photoUrl", FirestoreProductService.strVal(savedPhotoUrl))
                         .put("photoPublicId", FirestoreProductService.strVal(savedPhotoPublicId))
                         .put("photoLocalPath", FirestoreProductService.strVal(savedPhotoPath))

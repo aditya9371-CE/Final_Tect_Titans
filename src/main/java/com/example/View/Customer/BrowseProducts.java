@@ -16,6 +16,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.FlowPane;
@@ -148,7 +149,8 @@ public class BrowseProducts {
                             p.getPrice(),
                             pack,
                             emoji,
-                            img
+                            img,
+                            p.getFarmerUid()
                     ));
                 }
             }
@@ -184,7 +186,8 @@ public class BrowseProducts {
                         p.getPrice(),
                         pack,
                         emojiForCategory(p.getCategory()),
-                        resolveDynamicImage(p.getCategory(), p.getName(), p.getImagePath())
+                        resolveDynamicImage(p.getCategory(), p.getName(), p.getImagePath()),
+                        p.getFarmerUid()
                 ));
             }
             if (!fallback.isEmpty()) {
@@ -210,7 +213,8 @@ public class BrowseProducts {
             if (cleanName.isEmpty()) continue;
 
             String cleanPack = p.pack == null ? "" : p.pack.trim().toLowerCase(Locale.ROOT);
-            String key = cleanName + "|" + cleanPack + "|" + String.format(Locale.ROOT, "%.2f", p.price);
+            String key = cleanName + "|" + cleanPack + "|"
+                    + String.format(Locale.ROOT, "%.2f", p.price) + "|" + p.farmerUid;
 
             Product existing = unique.get(key);
             boolean currentHasImage = p.imagePath != null && !p.imagePath.isBlank();
@@ -439,6 +443,12 @@ public class BrowseProducts {
                 "-fx-background-radius: 8;" +
                 "-fx-cursor: hand;"
         );
+        if (product.farmerUid == null || product.farmerUid.isBlank()) {
+            addButton.setText("Seller Location Missing");
+            addButton.setDisable(true);
+            addButton.setTooltip(new Tooltip(
+                    "This product has no linked farmer profile. Ask the farmer to re-upload it before ordering."));
+        }
 
         addButton.setOnAction(e -> {
             CartItem target = addToCart(product);
@@ -475,7 +485,9 @@ public class BrowseProducts {
 
     private CartItem addToCart(Product product) {
         for (CartItem item : cartItems) {
-            if (item.getName().equals(product.name) && item.getPack().equals(product.pack)) {
+            if (item.getName().equals(product.name)
+                    && item.getPack().equals(product.pack)
+                    && item.getFarmerUid().equals(product.farmerUid)) {
                 item.setQuantity(item.getQuantity() + 1);
                 return item;
             }
@@ -485,14 +497,15 @@ public class BrowseProducts {
                 product.name,
                 product.price,
                 product.pack,
-                1
+                1,
+                product.farmerUid
         );
         cartItems.add(newItem);
         return newItem;
     }
 
     public static String cartDocId(CartItem item) {
-        String raw = (item.getName() + "_" + item.getPack())
+        String raw = (item.getFarmerUid() + "_" + item.getName() + "_" + item.getPack())
                 .toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "_")
                 .replaceAll("^_|_$", "");
@@ -509,7 +522,8 @@ public class BrowseProducts {
                         item.getName(),
                         item.getPrice(),
                         item.getPack(),
-                        item.getQuantity()
+                        item.getQuantity(),
+                        item.getFarmerUid()
                 );
             } catch (Exception ex) {
                 ex.printStackTrace();
@@ -548,14 +562,16 @@ public class BrowseProducts {
         String pack;
         String emoji;
         String imagePath;
+        String farmerUid;
 
-        Product(String name, String description, double price, String pack, String emoji, String imagePath) {
+        Product(String name, String description, double price, String pack, String emoji, String imagePath, String farmerUid) {
             this.name = name;
             this.description = description;
             this.price = price;
             this.pack = pack;
             this.emoji = emoji;
             this.imagePath = imagePath;
+            this.farmerUid = farmerUid == null ? "" : farmerUid;
         }
     }
 
@@ -564,18 +580,21 @@ public class BrowseProducts {
         private double price;
         private String pack;
         private int quantity;
+        private String farmerUid;
 
-        public CartItem(String name, double price, String pack, int quantity) {
+        public CartItem(String name, double price, String pack, int quantity, String farmerUid) {
             this.name = name;
             this.price = price;
             this.pack = pack;
             this.quantity = quantity;
+            this.farmerUid = farmerUid == null ? "" : farmerUid;
         }
 
         public String getName() { return name; }
         public double getPrice() { return price; }
         public String getPack() { return pack; }
         public int getQuantity() { return quantity; }
+        public String getFarmerUid() { return farmerUid; }
         public void setQuantity(int quantity) { this.quantity = quantity; }
         public double getTotal() { return price * quantity; }
     }

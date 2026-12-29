@@ -376,7 +376,12 @@ public class MyOrders {
                             }
                         }
 
-                        merged.put(orderId, new Order(orderId, products, dateStr, total, status));
+                        String deliveryOtp = sessionUid != null && !sessionUid.isBlank()
+                                && sessionUid.equals(customerUid)
+                                && "PENDING".equalsIgnoreCase(FirestoreProductService.getStr(fields, "deliveryOtpStatus"))
+                                ? FirestoreProductService.getStr(fields, "deliveryOtp")
+                                : "";
+                        merged.put(orderId, new Order(orderId, products, dateStr, total, status, deliveryOtp));
                         syncCounterWithId(orderId);
                     }
                 }
@@ -585,6 +590,23 @@ public class MyOrders {
                 "-fx-background-radius: 10;"
         );
 
+        Label deliveryOtp = new Label("Delivery OTP: " + order.deliveryOtp
+                + "  •  Share this code with the transporter within 10 minutes to confirm delivery.");
+        deliveryOtp.setWrapText(true);
+        deliveryOtp.setStyle(
+                "-fx-font-family: '" + FONT_FAMILY + "';" +
+                "-fx-background-color: #e0f2fe;" +
+                "-fx-text-fill: #075985;" +
+                "-fx-font-size: 13px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 9 12;" +
+                "-fx-background-radius: 10;"
+        );
+        deliveryOtp.setVisible(!order.deliveryOtp.isBlank()
+                && !"DELIVERED".equalsIgnoreCase(displayStatus)
+                && !"Cancelled".equalsIgnoreCase(displayStatus));
+        deliveryOtp.setManaged(deliveryOtp.isVisible());
+
         Button cancelButton = new Button("Cancel Order");
         cancelButton.setFont(Font.font(FONT_FAMILY, FontWeight.BOLD, 13));
         cancelButton.setStyle(
@@ -649,7 +671,7 @@ public class MyOrders {
             });
         });
 
-        card.getChildren().addAll(topRow, date, products, amount, cancelButton);
+        card.getChildren().addAll(topRow, date, products, amount, deliveryOtp, cancelButton);
         return card;
     }
 
@@ -659,13 +681,19 @@ public class MyOrders {
         String date;
         double total;
         String status;
+        String deliveryOtp;
 
         Order(String orderId, String products, String date, double total, String status) {
+            this(orderId, products, date, total, status, "");
+        }
+
+        Order(String orderId, String products, String date, double total, String status, String deliveryOtp) {
             this.orderId = orderId;
             this.products = products;
             this.date = date;
             this.total = total;
             this.status = status;
+            this.deliveryOtp = deliveryOtp == null ? "" : deliveryOtp;
         }
     }
 }

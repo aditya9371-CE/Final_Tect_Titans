@@ -789,18 +789,24 @@ public class FarmerProfile {
         Task<Boolean> task = new Task<>() {
             @Override
             protected Boolean call() {
+                String farmerUid = AuthController.Session.getUid();
+                if (farmerUid == null || farmerUid.isBlank()) farmerUid = currentDocId;
                 JSONObject fields = new JSONObject()
+                        .put("uid", FirestoreProductService.strVal(farmerUid))
+                        .put("farmerUid", FirestoreProductService.strVal(farmerUid))
                         .put("name", FirestoreProductService.strVal(name))
                         .put("email", FirestoreProductService.strVal(emailField.getText().trim()))
                         .put("phone", FirestoreProductService.strVal(phone))
                         .put("farmName", FirestoreProductService.strVal(farmName))
                         .put("address", FirestoreProductService.strVal(address))
+                        .put("farmAddress", FirestoreProductService.strVal(address))
                         .put("photoUrl", FirestoreProductService.strVal(savedPhotoUrl))
                         .put("photoPublicId", FirestoreProductService.strVal(savedPhotoPublicId))
                         .put("photoLocalPath", FirestoreProductService.strVal(savedPhotoPath))
                         .put("role", FirestoreProductService.strVal("farmer"))
                         .put("updatedAt", FirestoreProductService.strVal(Instant.now().toString()));
-                return firestoreService.patchDocument("users", currentDocId, fields);
+                boolean profileSaved = firestoreService.patchDocument("users", currentDocId, fields);
+                return profileSaved && firestoreService.updateFarmerProductAddresses(farmerUid, address);
             }
         };
 
@@ -812,10 +818,10 @@ public class FarmerProfile {
                     Farmer.setProfilePhoto(savedPhotoUrl);
                 }
                 statusLabel.setText("●  Profile saved successfully.");
-                showAlert("Farmer profile updated in Firestore.");
+                showAlert("Farmer profile and this farmer's product pickup addresses updated in Firestore.");
             } else {
-                statusLabel.setText("●  Failed to save profile (check Firestore rules or auth token).");
-                showAlert("Could not update farmer profile in Firestore.");
+                statusLabel.setText("●  Profile/product address sync failed (check Firestore rules or auth token).");
+                showAlert("The farmer profile or one or more product pickup addresses could not be updated in Firestore.");
             }
         });
 

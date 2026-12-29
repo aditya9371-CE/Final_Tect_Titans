@@ -12,8 +12,6 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.media.Media;
-import javafx.scene.media.MediaPlayer;
 import javafx.scene.paint.ImagePattern;
 import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
@@ -27,10 +25,9 @@ public class SplashScreen extends Application {
     private static final String BACKGROUND = "";
 
     private static final String LOGO = "/assete/logo.jpeg";
-    private static final String AUDIO = "/assete/intro.mp3";
+   // private static final String AUDIO = "/assete/intro.mp3";
     private static final double SECONDS = 12;
 
-    private MediaPlayer player;
     private PauseTransition timer;
     private boolean finished;
 
@@ -118,7 +115,7 @@ public class SplashScreen extends Application {
         stage.setMaximized(true);
         stage.show();
 
-        playAudio();
+       // playAudio();
         slide.play();
         blink.play();
         loading.play();
@@ -140,27 +137,25 @@ public class SplashScreen extends Application {
         return image;
     }
 
-    private void playAudio() {
-        URL audio = getClass().getResource(AUDIO);
-        if (audio == null) {
-            System.out.println("Splash audio not found: " + AUDIO);
-            return;
-        }
-        try {
-            player = new MediaPlayer(new Media(audio.toExternalForm()));
-            player.play();
-        } catch (Exception ex) {
-            System.out.println("Splash audio could not play: " + ex.getMessage());
-        }
-    }
+    // private void playAudio() {
+    //     URL audio = getClass().getResource(AUDIO);
+    //     if (audio == null) {
+    //         System.out.println("Splash audio not found: " + AUDIO);
+    //         return;
+    //     }
+    //     try {
+    //         player = new MediaPlayer(new Media(audio.toExternalForm()));
+    //         player.play();
+    //     } catch (Exception ex) {
+    //         System.out.println("Splash audio could not play: " + ex.getMessage());
+    //     }
+    // }
 
     private void openNextPage(Stage stage) {
         if (finished) return; // click and timer must not both open it
         finished = true;
 
         timer.stop();
-        if (player != null) player.stop();
-
         try {
             new HomePage().start(stage);
         } catch (Exception ex) {

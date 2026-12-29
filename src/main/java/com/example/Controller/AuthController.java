@@ -1,5 +1,3 @@
- 
-
 package com.example.Controller;
 
 import org.json.JSONObject;
@@ -12,11 +10,8 @@ import java.time.Duration;
 
 public class AuthController {
 
-    // private static final String PROJECT_ID = "mydairyfarm-f9925";
-    // private static final String API_KEY = "AIzaSyAdHI_kayRpzHaub0sZNDwpXqj_IM_PKVI";  //main project - old
-
     private static final String PROJECT_ID = "dairyfarm-superx";
-    private static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwE";
+     private static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwE";
 
     private static final String SIGN_UP_URL =
             "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + API_KEY;
@@ -51,25 +46,11 @@ public class AuthController {
             idToken = token != null ? token : "";
         }
 
-        public static String getUid() {
-            return uid;
-        }
-
-        public static String getEmail() {
-            return email;
-        }
-
-        public static String getName() {
-            return name;
-        }
-
-        public static String getRole() {
-            return role;
-        }
-
-        public static String getIdToken() {
-            return idToken;
-        }
+        public static String getUid() { return uid; }
+        public static String getEmail() { return email; }
+        public static String getName() { return name; }
+        public static String getRole() { return role; }
+        public static String getIdToken() { return idToken; }
 
         public static void clear() {
             uid = "";
@@ -85,7 +66,6 @@ public class AuthController {
                 .put("email", email)
                 .put("password", password)
                 .put("returnSecureToken", true);
-
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(SIGN_UP_URL))
@@ -97,7 +77,6 @@ public class AuthController {
             HttpResponse<String> response =
                     HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
 
-            System.out.println("SignUp Status: " + response.statusCode());
             if (response.statusCode() == 200) {
                 JSONObject body = new JSONObject(response.body());
                 Session.set(
@@ -116,15 +95,12 @@ public class AuthController {
     }
 
     public boolean signIn(String email, String password) {
-        AuthResult res = signInInternal(email, password);
-        return res.ok();
+        return signInInternal(email, password).ok();
     }
 
     public AuthResult loginWithRoleCheck(String email, String password, String expectedRole) {
         AuthResult auth = signInInternal(email, password);
-        if (!auth.ok()) {
-            return auth;
-        }
+        if (!auth.ok()) return auth;
 
         String uid = Session.getUid();
         String token = Session.getIdToken();
@@ -152,9 +128,7 @@ public class AuthController {
             JSONObject fields = doc.optJSONObject("fields");
             String role = extractFieldString(fields, "role");
             String name = extractFieldString(fields, "name");
-            if (name.isBlank()) {
-                name = extractFieldString(fields, "fullName");
-            }
+            if (name.isBlank()) name = extractFieldString(fields, "fullName");
 
             if (!roleMatches(role, expectedRole)) {
                 Session.clear();
@@ -205,7 +179,6 @@ public class AuthController {
                 .put("email", email)
                 .put("password", password)
                 .put("returnSecureToken", true);
-
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(SIGN_IN_URL))
@@ -244,17 +217,13 @@ public class AuthController {
         String a = actualRole.trim().toLowerCase().replace(" ", "_");
         String e = expectedRole.trim().toLowerCase().replace(" ", "_");
         if (a.equals(e)) return true;
-        if ("transport".equals(e) && ("transport_manager".equals(a) || "transport".equals(a))) {
-            return true;
-        }
-        return false;
+        return "transport".equals(e) && ("transport_manager".equals(a) || "transport".equals(a));
     }
 
     private static String extractFieldString(JSONObject fields, String key) {
         if (fields == null) return "";
         JSONObject obj = fields.optJSONObject(key);
-        if (obj == null) return "";
-        return obj.optString("stringValue", "");
+        return obj == null ? "" : obj.optString("stringValue", "");
     }
 
     private static JSONObject safeJson(String body) {

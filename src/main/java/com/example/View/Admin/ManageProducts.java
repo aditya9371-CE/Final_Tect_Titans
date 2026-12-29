@@ -208,6 +208,31 @@ public class ManageProducts {
         TableColumn<Product, Integer> quantityColumn = new TableColumn<>("Stock");
         quantityColumn.setCellValueFactory(new PropertyValueFactory<>("quantity"));
 
+        TableColumn<Product, Void> deleteColumn = new TableColumn<>("Delete");
+        deleteColumn.setMinWidth(76);
+        deleteColumn.setPrefWidth(76);
+        deleteColumn.setMaxWidth(82);
+        deleteColumn.setSortable(false);
+        deleteColumn.setCellFactory(column -> new TableCell<>() {
+            private final Button deleteRowButton = createDeleteIconButton();
+
+            {
+                setAlignment(Pos.CENTER);
+                deleteRowButton.setOnAction(event -> {
+                    Product product = getTableRow() == null ? null : getTableRow().getItem();
+                    if (product != null) {
+                        confirmDeleteProduct(product, deleteRowButton);
+                    }
+                });
+            }
+
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                setGraphic(empty ? null : deleteRowButton);
+            }
+        });
+
         styleColumn(idColumn, "#0b6b45", true);
         styleColumn(nameColumn, TEXT_DARK, true);
         styleColumn(categoryColumn, "#15589c", true);
@@ -219,7 +244,8 @@ public class ManageProducts {
                 nameColumn,
                 categoryColumn,
                 priceColumn,
-                quantityColumn
+                quantityColumn,
+                deleteColumn
         );
 
         table.setItems(productList);
@@ -272,17 +298,7 @@ public class ManageProducts {
                 showAlert("Please select a product to delete.");
                 return;
             }
-
-            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
-            confirm.setTitle("Delete Product");
-            confirm.setHeaderText("Delete " + selected.getName() + "?");
-            confirm.setContentText("This will delete the product document from Firestore.");
-
-            confirm.showAndWait().ifPresent(response -> {
-                if (response == ButtonType.OK) {
-                    deleteProductAsync(selected, deleteButton);
-                }
-            });
+            confirmDeleteProduct(selected, deleteButton);
         });
 
         HBox actionButtons = new HBox(16, editButton, deleteButton);
@@ -554,6 +570,46 @@ public class ManageProducts {
         Thread worker = new Thread(task);
         worker.setDaemon(true);
         worker.start();
+    }
+
+    private Button createDeleteIconButton() {
+        Button button = new Button("🗑");
+        button.setTooltip(new Tooltip("Delete this product"));
+        button.setAccessibleText("Delete product");
+        String baseStyle =
+                "-fx-background-color: #fde4e2;" +
+                "-fx-text-fill: #9e241b;" +
+                "-fx-font-size: 15px;" +
+                "-fx-padding: 5 10;" +
+                "-fx-background-radius: 9;" +
+                "-fx-border-color: #efb2ab;" +
+                "-fx-border-radius: 9;" +
+                "-fx-cursor: hand;";
+        String hoverStyle =
+                "-fx-background-color: #f9c8c4;" +
+                "-fx-text-fill: #78150e;" +
+                "-fx-font-size: 15px;" +
+                "-fx-padding: 5 10;" +
+                "-fx-background-radius: 9;" +
+                "-fx-border-color: #c0392b;" +
+                "-fx-border-radius: 9;" +
+                "-fx-cursor: hand;";
+        button.setStyle(baseStyle);
+        button.setOnMouseEntered(event -> button.setStyle(hoverStyle));
+        button.setOnMouseExited(event -> button.setStyle(baseStyle));
+        return button;
+    }
+
+    private void confirmDeleteProduct(Product product, Button deleteButton) {
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Delete Product");
+        confirm.setHeaderText("Delete " + product.getName() + "?");
+        confirm.setContentText("This will permanently delete the product document from Firestore.");
+        confirm.showAndWait().ifPresent(response -> {
+            if (response == ButtonType.OK) {
+                deleteProductAsync(product, deleteButton);
+            }
+        });
     }
 
     private void showProductDialog(Product existing, Button triggerButton) {

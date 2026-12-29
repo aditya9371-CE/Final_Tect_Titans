@@ -27,13 +27,13 @@ import java.util.UUID;
 
 public class Razorpay {
 
-    // private static final String DEFAULT_KEY_ID = "rzp_test_UEn0byK9Af6Fak";
-    // private static final String DEFAULT_KEY_SECRET = "c16shkIM3u1tYN9tvNbAZYAE";
-    // private static final String PAYMENT_LINKS_URL = "https://api.razorpay.com/v1/payment_links";
-
-    private static final String DEFAULT_KEY_ID = "rzp_test_UH2lCE4pShseF3";
-    private static final String DEFAULT_KEY_SECRET = "A2JkhVxf72zlnTtpzmR9pG1h";
+    private static final String DEFAULT_KEY_ID = "rzp_test_UHLOqFSzUxgKwC";
+    private static final String DEFAULT_KEY_SECRET = "LnSK4VE2xfwkE5fUm8fLcHgo";
     private static final String PAYMENT_LINKS_URL = "https://api.razorpay.com/v1/payment_links";
+
+    // private static final String DEFAULT_KEY_ID = "rzp_test_UH2lCE4pShseF3";
+    // private static final String DEFAULT_KEY_SECRET = "A2JkhVxf72zlnTtpzmR9pG1h";
+    // private static final String PAYMENT_LINKS_URL = "https://api.razorpay.com/v1/payment_links";
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15))

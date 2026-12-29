@@ -24,7 +24,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class MyCart {
@@ -43,8 +45,6 @@ public class MyCart {
     };
 
     private static final BigDecimal TRANSPORT_RATE = new BigDecimal("0.20");
-    private static BigDecimal lockedTransportFee = null;
-
     private static final String PROJECT_ID = "dairyfarm-superx";
     private static final String API_KEY = "AIzaSyAkvHX2e4cHqv4BFbrRkV5wFT-2rOECWwEY";
     private static final String FIRESTORE_BASE =
@@ -187,8 +187,6 @@ public class MyCart {
         cartItemsBox.getChildren().clear();
 
         if (BrowseProducts.cartItems.isEmpty()) {
-            lockedTransportFee = null;
-
             Label empty = new Label("Your cart is empty!");
             empty.setStyle(
                     "-fx-font-family: " + FONT_FAMILY + ";" +
@@ -421,7 +419,6 @@ public class MyCart {
 
     private OrderTotals calculateOrderTotals(List<BrowseProducts.CartItem> items) {
         if (items == null || items.isEmpty()) {
-            lockedTransportFee = null;
             return new OrderTotals(0.0, 0.0, 0.0);
         }
 
@@ -433,26 +430,32 @@ public class MyCart {
         }
 
         BigDecimal farmerRounded = farmerSubtotal.setScale(2, RoundingMode.HALF_UP);
-        if (lockedTransportFee == null) {
-            lockedTransportFee = farmerRounded.multiply(TRANSPORT_RATE)
-                    .setScale(2, RoundingMode.HALF_UP);
-        }
+        BigDecimal transportFee = farmerRounded.multiply(TRANSPORT_RATE)
+                .setScale(2, RoundingMode.HALF_UP);
 
-        BigDecimal customerTotal = farmerRounded.add(lockedTransportFee)
+        BigDecimal customerTotal = farmerRounded.add(transportFee)
                 .setScale(2, RoundingMode.HALF_UP);
 
         return new OrderTotals(
                 farmerRounded.doubleValue(),
-                lockedTransportFee.doubleValue(),
+                transportFee.doubleValue(),
                 customerTotal.doubleValue()
         );
     }
 
     private void updateTotal() {
-        OrderTotals totals = calculateOrderTotals(BrowseProducts.cartItems);
-        farmerSubtotalLabel.setText("Farmer Subtotal (100%): ₹" + String.format("%.2f", totals.farmerAmount));
-        transportFeeLabel.setText("Transport Fee (One-time 20%): ₹" + String.format("%.2f", totals.transportAmount));
-        totalLabel.setText("Total: ₹" + String.format("%.2f", totals.totalAmount));
+        double farmerSubtotal = 0.0;
+        double transportFee = 0.0;
+        double total = 0.0;
+        for (List<BrowseProducts.CartItem> farmerItems : groupItemsByFarmer(BrowseProducts.cartItems).values()) {
+            OrderTotals farmerTotals = calculateOrderTotals(farmerItems);
+            farmerSubtotal += farmerTotals.farmerAmount;
+            transportFee += farmerTotals.transportAmount;
+            total += farmerTotals.totalAmount;
+        }
+        farmerSubtotalLabel.setText("Farmer Subtotal (100%): ₹" + String.format("%.2f", farmerSubtotal));
+        transportFeeLabel.setText("Transport Fee (20% per farmer order): ₹" + String.format("%.2f", transportFee));
+        totalLabel.setText("Total: ₹" + String.format("%.2f", total));
     }
 
     private void placeOrder() {
@@ -462,35 +465,44 @@ public class MyCart {
         }
 
         List<BrowseProducts.CartItem> snapshot = new ArrayList<>(BrowseProducts.cartItems);
-        StringBuilder orderDetails = new StringBuilder();
-        JSONArray itemsArray = new JSONArray();
-
-        for (BrowseProducts.CartItem item : snapshot) {
-            double unitFarmerPrice = round2(item.getPrice());
-            double lineFarmerTotal = round2(unitFarmerPrice * Math.max(0, item.getQuantity()));
-
-            if (orderDetails.length() > 0) orderDetails.append(", ");
-            orderDetails.append(item.getName()).append(" x ").append(item.getQuantity());
-
-            itemsArray.put(new JSONObject()
-                    .put("mapValue", new JSONObject().put("fields", new JSONObject()
-                            .put("name", new JSONObject().put("stringValue", item.getName()))
-                            .put("pack", new JSONObject().put("stringValue", item.getPack()))
-                            .put("farmerBasePrice", new JSONObject().put("doubleValue", unitFarmerPrice))
-                            .put("price", new JSONObject().put("doubleValue", unitFarmerPrice))
-                            .put("quantity", new JSONObject().put("integerValue", item.getQuantity()))
-                            .put("farmerTotal", new JSONObject().put("doubleValue", lineFarmerTotal))
-                            .put("total", new JSONObject().put("doubleValue", lineFarmerTotal)))));
+        Map<String, List<BrowseProducts.CartItem>> groupedItems = groupItemsByFarmer(snapshot);
+        if (groupedItems.containsKey("")) {
+            showAlert("A product is missing its farmer identity. Refresh the products or ask the farmer to re-upload it before ordering.");
+            return;
+        }
+        String customerUid = AuthController.Session.getUid();
+        if (customerUid == null || customerUid.isBlank()) {
+            showAlert("Please sign in again before placing an order.");
+            return;
         }
 
-        OrderTotals totals = calculateOrderTotals(snapshot);
-        final double finalFarmerAmount = totals.farmerAmount;
-        final double finalTransportAmount = totals.transportAmount;
-        final double finalTotal = totals.totalAmount;
-
-        final String summary = orderDetails.toString();
-        final String orderId = "ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        final String paymentId = "PAY-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        List<FarmerOrderSubmission> submissions = new ArrayList<>();
+        for (Map.Entry<String, List<BrowseProducts.CartItem>> entry : groupedItems.entrySet()) {
+            OrderTotals totals = calculateOrderTotals(entry.getValue());
+            StringBuilder summary = new StringBuilder();
+            JSONArray itemsArray = new JSONArray();
+            for (BrowseProducts.CartItem item : entry.getValue()) {
+                double unitPrice = round2(item.getPrice());
+                double lineTotal = round2(unitPrice * Math.max(0, item.getQuantity()));
+                if (summary.length() > 0) summary.append(", ");
+                summary.append(item.getName()).append(" x ").append(item.getQuantity());
+                itemsArray.put(new JSONObject()
+                        .put("mapValue", new JSONObject().put("fields", new JSONObject()
+                                .put("name", FirestoreProductService.strVal(item.getName()))
+                                .put("pack", FirestoreProductService.strVal(item.getPack()))
+                                .put("farmerUid", FirestoreProductService.strVal(entry.getKey()))
+                                .put("farmerBasePrice", FirestoreProductService.doubleVal(unitPrice))
+                                .put("price", FirestoreProductService.doubleVal(unitPrice))
+                                .put("quantity", FirestoreProductService.longVal(item.getQuantity()))
+                                .put("farmerTotal", FirestoreProductService.doubleVal(lineTotal))
+                                .put("total", FirestoreProductService.doubleVal(lineTotal)))));
+            }
+            submissions.add(new FarmerOrderSubmission(
+                    entry.getKey(),
+                    "ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(),
+                    "PAY-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(),
+                    summary.toString(), itemsArray, totals));
+        }
 
         checkoutButton.setDisable(true);
         checkoutButton.setText("Placing Order...");
@@ -498,7 +510,10 @@ public class MyCart {
         Task<Boolean> task = new Task<>() {
             @Override
             protected Boolean call() throws Exception {
-                String uid = AuthController.Session.getUid() == null ? "" : AuthController.Session.getUid();
+                String customerAddress = firestoreService.fetchUserAddress(customerUid);
+                if (customerAddress.isBlank()) {
+                    throw new IllegalStateException("Save a delivery address in your customer profile before placing an order.");
+                }
                 String customerName = AuthController.Session.getName();
                 if (customerName == null || customerName.isBlank()) {
                     customerName = AuthController.Session.getEmail();
@@ -508,56 +523,81 @@ public class MyCart {
                 }
                 String now = Instant.now().toString();
                 String today = LocalDate.now().toString();
-
-                boolean orderOk = upsertDocument("orders", orderId, new JSONObject()
-                        .put("orderId", new JSONObject().put("stringValue", orderId))
-                        .put("customerUid", new JSONObject().put("stringValue", uid))
-                        .put("customerName", new JSONObject().put("stringValue", customerName))
-                        .put("summary", new JSONObject().put("stringValue", summary))
-                        .put("farmerAmount", new JSONObject().put("doubleValue", finalFarmerAmount))
-                        .put("transportAmount", new JSONObject().put("doubleValue", finalTransportAmount))
-                        .put("transportRate", new JSONObject().put("doubleValue", 0.20))
-                        .put("transportFeeType", new JSONObject().put("stringValue", "ONE_TIME_PER_ORDER"))
-                        .put("totalAmount", new JSONObject().put("doubleValue", finalTotal))
-                        .put("orderStatus", new JSONObject().put("stringValue", "PENDING_PAYMENT"))
-                        .put("paymentStatus", new JSONObject().put("stringValue", "Pending"))
-                        .put("transportPayoutStatus", new JSONObject().put("stringValue", "PENDING"))
-                        .put("date", new JSONObject().put("stringValue", today))
-                        .put("items", new JSONObject().put("arrayValue", new JSONObject().put("values", itemsArray)))
-                        .put("createdAt", new JSONObject().put("stringValue", now)));
-
-                boolean paymentOk = upsertDocument("payments", paymentId, new JSONObject()
-                        .put("paymentId", new JSONObject().put("stringValue", paymentId))
-                        .put("orderId", new JSONObject().put("stringValue", orderId))
-                        .put("customerUid", new JSONObject().put("stringValue", uid))
-                        .put("farmerAmount", new JSONObject().put("doubleValue", finalFarmerAmount))
-                        .put("transportAmount", new JSONObject().put("doubleValue", finalTransportAmount))
-                        .put("amount", new JSONObject().put("doubleValue", finalTotal))
-                        .put("status", new JSONObject().put("stringValue", "Pending"))
-                        .put("date", new JSONObject().put("stringValue", today))
-                        .put("createdAt", new JSONObject().put("stringValue", now)));
-
-                upsertDocument("notifications", "NOTIF-FARMER-" + orderId, new JSONObject()
-                        .put("targetRole", new JSONObject().put("stringValue", "FARMER"))
-                        .put("orderId", new JSONObject().put("stringValue", orderId))
-                        .put("type", new JSONObject().put("stringValue", "NEW_ORDER_PENDING_PAYMENT"))
-                        .put("message", new JSONObject().put("stringValue",
-                                "New order " + orderId + " placed — Farmer share ₹" + String.format("%.2f", finalFarmerAmount) + "."))
-                        .put("read", new JSONObject().put("booleanValue", false))
-                        .put("createdAt", new JSONObject().put("stringValue", now)));
-
-                upsertDocument("notifications", "NOTIF-TRANSPORT-" + orderId, new JSONObject()
-                        .put("targetRole", new JSONObject().put("stringValue", "TRANSPORT"))
-                        .put("orderId", new JSONObject().put("stringValue", orderId))
-                        .put("type", new JSONObject().put("stringValue", "TRANSPORT_FEE_QUEUED"))
-                        .put("message", new JSONObject().put("stringValue",
-                                "Order " + orderId + " one-time transport fee (20%): ₹" + String.format("%.2f", finalTransportAmount) + "."))
-                        .put("read", new JSONObject().put("booleanValue", false))
-                        .put("createdAt", new JSONObject().put("stringValue", now)));
-
+                Map<String, String> farmerAddresses = new LinkedHashMap<>();
+                for (FarmerOrderSubmission submission : submissions) {
+                    String farmerAddress = firestoreService.fetchUserAddress(submission.farmerUid());
+                    if (farmerAddress.isBlank()) {
+                        throw new IllegalStateException("A farmer profile has no saved pickup address. Ask that farmer to save their profile before ordering.");
+                    }
+                    farmerAddresses.put(submission.farmerUid(), farmerAddress);
+                }
+                try {
+                    for (FarmerOrderSubmission submission : submissions) {
+                        String farmerAddress = farmerAddresses.get(submission.farmerUid());
+                        JSONObject commonFields = new JSONObject()
+                                .put("orderId", FirestoreProductService.strVal(submission.orderId()))
+                                .put("customerUid", FirestoreProductService.strVal(customerUid))
+                                .put("farmerUid", FirestoreProductService.strVal(submission.farmerUid()))
+                                .put("customerName", FirestoreProductService.strVal(customerName))
+                                .put("summary", FirestoreProductService.strVal(submission.summary()))
+                                .put("farmerAmount", FirestoreProductService.doubleVal(submission.totals().farmerAmount))
+                                .put("transportAmount", FirestoreProductService.doubleVal(submission.totals().transportAmount))
+                                .put("transportRate", FirestoreProductService.doubleVal(0.20))
+                                .put("transportFeeType", FirestoreProductService.strVal("ONE_TIME_PER_ORDER"))
+                                .put("totalAmount", FirestoreProductService.doubleVal(submission.totals().totalAmount))
+                                .put("orderStatus", FirestoreProductService.strVal("PENDING_PAYMENT"))
+                                .put("paymentStatus", FirestoreProductService.strVal("Pending"))
+                                .put("transportPayoutStatus", FirestoreProductService.strVal("PENDING"))
+                                .put("farmerAddress", FirestoreProductService.strVal(farmerAddress))
+                                .put("pickupAddress", FirestoreProductService.strVal(farmerAddress))
+                                .put("sourceAddress", FirestoreProductService.strVal(farmerAddress))
+                                .put("customerAddress", FirestoreProductService.strVal(customerAddress))
+                                .put("deliveryAddress", FirestoreProductService.strVal(customerAddress))
+                                .put("address", FirestoreProductService.strVal(customerAddress))
+                                .put("date", FirestoreProductService.strVal(today))
+                                .put("items", new JSONObject().put("arrayValue", new JSONObject().put("values", submission.items())))
+                                .put("createdAt", FirestoreProductService.strVal(now));
+                        boolean orderOk = upsertDocument("orders", submission.orderId(), commonFields);
+                        JSONObject paymentFields = new JSONObject()
+                                .put("paymentId", FirestoreProductService.strVal(submission.paymentId()))
+                                .put("orderId", FirestoreProductService.strVal(submission.orderId()))
+                                .put("customerUid", FirestoreProductService.strVal(customerUid))
+                                .put("farmerUid", FirestoreProductService.strVal(submission.farmerUid()))
+                                .put("farmerAddress", FirestoreProductService.strVal(farmerAddress))
+                                .put("customerAddress", FirestoreProductService.strVal(customerAddress))
+                                .put("farmerAmount", FirestoreProductService.doubleVal(submission.totals().farmerAmount))
+                                .put("transportAmount", FirestoreProductService.doubleVal(submission.totals().transportAmount))
+                                .put("amount", FirestoreProductService.doubleVal(submission.totals().totalAmount))
+                                .put("status", FirestoreProductService.strVal("Pending"))
+                                .put("date", FirestoreProductService.strVal(today))
+                                .put("createdAt", FirestoreProductService.strVal(now));
+                        boolean paymentOk = upsertDocument("payments", submission.paymentId(), paymentFields);
+                        if (!orderOk || !paymentOk) {
+                            throw new IllegalStateException("Could not save order/payment " + submission.orderId() + " to Firestore.");
+                        }
+                    }
+                } catch (Exception ex) {
+                    for (FarmerOrderSubmission submission : submissions) {
+                        boolean orderRemoved = firestoreService.deleteDocument("orders", submission.orderId());
+                        boolean paymentRemoved = firestoreService.deleteDocument("payments", submission.paymentId());
+                        if (!orderRemoved || !paymentRemoved) {
+                            System.err.println("Could not fully roll back partially saved order " + submission.orderId());
+                        }
+                    }
+                    throw ex;
+                }
+                for (FarmerOrderSubmission submission : submissions) {
+                    upsertDocument("notifications", "NOTIF-FARMER-" + submission.orderId(), new JSONObject()
+                            .put("targetRole", FirestoreProductService.strVal("FARMER"))
+                            .put("orderId", FirestoreProductService.strVal(submission.orderId()))
+                            .put("type", FirestoreProductService.strVal("NEW_ORDER_PENDING_PAYMENT"))
+                            .put("message", FirestoreProductService.strVal("New order " + submission.orderId() + " is awaiting payment."))
+                            .put("read", FirestoreProductService.boolVal(false))
+                            .put("createdAt", FirestoreProductService.strVal(now)));
+                }
                 firestoreService.invalidateCache("orders");
                 firestoreService.invalidateCache("payments");
-                return orderOk && paymentOk;
+                return true;
             }
         };
 
@@ -565,40 +605,38 @@ public class MyCart {
             checkoutButton.setDisable(false);
             checkoutButton.setText("✓   Place Order");
 
-            MyOrders.addOrder(summary, finalTotal);
-            MyOrders.updateOrderStatus(orderId, "PENDING_PAYMENT");
-            Payments.addPayment(paymentId, orderId, finalTotal, "Pending");
+            if (!Boolean.TRUE.equals(task.getValue())) {
+                showAlert("Firestore could not save every order and payment. Please refresh before retrying.");
+                return;
+            }
+            for (FarmerOrderSubmission submission : submissions) {
+                MyOrders.addOrder(submission.summary(), submission.totals().totalAmount);
+                MyOrders.updateOrderStatus(submission.orderId(), "PENDING_PAYMENT");
+                Payments.addPayment(submission.paymentId(), submission.orderId(), submission.totals().totalAmount, "Pending");
+            }
 
             BrowseProducts.clearCartInFirestoreAsync(snapshot);
             BrowseProducts.cartItems.clear();
-            lockedTransportFee = null;
             refreshCart();
 
-            String syncNote = Boolean.TRUE.equals(task.getValue())
-                    ? "Synced to Firestore (Order ID: " + orderId + ")."
-                    : "Saved locally (check Firestore rules/network).";
-
-            showAlert("Order placed successfully!\n" +
-                    "Farmer Share (100%): ₹" + String.format("%.2f", finalFarmerAmount) + "\n" +
-                    "Transport Fee (One-time 20%): ₹" + String.format("%.2f", finalTransportAmount) + "\n" +
-                    "Total Amount: ₹" + String.format("%.2f", finalTotal) + "\n" + syncNote);
+            StringBuilder orderIds = new StringBuilder();
+            double totalAmount = 0.0;
+            for (FarmerOrderSubmission submission : submissions) {
+                if (orderIds.length() > 0) orderIds.append(", ");
+                orderIds.append(submission.orderId());
+                totalAmount += submission.totals().totalAmount;
+            }
+            showAlert("Order(s) placed successfully and synced to Firestore.\nOrder IDs: " + orderIds
+                    + "\nTotal Amount: ₹" + String.format("%.2f", totalAmount));
         });
 
         task.setOnFailed(ev -> {
             checkoutButton.setDisable(false);
             checkoutButton.setText("✓   Place Order");
 
-            MyOrders.addOrder(summary, finalTotal);
-            MyOrders.updateOrderStatus(orderId, "PENDING_PAYMENT");
-            Payments.addPayment(paymentId, orderId, finalTotal, "Pending");
-
-            BrowseProducts.cartItems.clear();
-            lockedTransportFee = null;
-            refreshCart();
-
             Throwable ex = task.getException();
             String msg = (ex != null && ex.getMessage() != null) ? ex.getMessage() : "Firestore error";
-            showAlert("Order placed locally, but Firestore sync failed:\n" + msg);
+            showAlert("Order was not completed; your cart is unchanged.\n" + msg);
         });
 
         Thread worker = new Thread(task);
@@ -608,6 +646,17 @@ public class MyCart {
 
     private static double round2(double value) {
         return BigDecimal.valueOf(Math.max(0.0, value)).setScale(2, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    private static Map<String, List<BrowseProducts.CartItem>> groupItemsByFarmer(
+            List<BrowseProducts.CartItem> items
+    ) {
+        Map<String, List<BrowseProducts.CartItem>> grouped = new LinkedHashMap<>();
+        for (BrowseProducts.CartItem item : items) {
+            String farmerUid = item.getFarmerUid() == null ? "" : item.getFarmerUid().trim();
+            grouped.computeIfAbsent(farmerUid, ignored -> new ArrayList<>()).add(item);
+        }
+        return grouped;
     }
 
     private static String encode(String s) {
@@ -654,4 +703,13 @@ public class MyCart {
             this.totalAmount = totalAmount;
         }
     }
+
+    private record FarmerOrderSubmission(
+            String farmerUid,
+            String orderId,
+            String paymentId,
+            String summary,
+            JSONArray items,
+            OrderTotals totals
+    ) {}
 }

@@ -185,6 +185,7 @@ public class Admin extends Application {
         Button dashboard = createNavButton("▦", "Dashboard");
         Button products = createNavButton("📦", "Manage Products");
         Button customers = createNavButton("👥", "Manage Customers");
+        Button farmers = createNavButton("🌾", "Manage Farmers");
         Button orders = createNavButton("🛒", "Manage Orders");
         Button payments = createNavButton("💳", "Manage Payments");
         Button reports = createNavButton("📊", "Reports");
@@ -202,6 +203,11 @@ public class Admin extends Application {
         customers.setOnAction(e -> {
             setActive(customers);
             root.setCenter(new ManageCustomers().getContent());
+        });
+
+        farmers.setOnAction(e -> {
+            setActive(farmers);
+            root.setCenter(new ManageFarmers().getContent());
         });
 
         orders.setOnAction(e -> {
@@ -265,20 +271,33 @@ public class Admin extends Application {
             });
         });
 
-        Region spacer = new Region();
-        VBox.setVgrow(spacer, Priority.ALWAYS);
-
-        sidebar.getChildren().addAll(
-                profileHeader,
-                divider,
+        VBox navigationItems = new VBox(10,
                 menuHeading,
                 dashboard,
                 products,
                 customers,
+                farmers,
                 orders,
                 payments,
-                reports,
-                spacer,
+                reports
+        );
+        navigationItems.setFillWidth(true);
+
+        ScrollPane navigationScroll = new ScrollPane(navigationItems);
+        navigationScroll.setFitToWidth(true);
+        navigationScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        navigationScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        navigationScroll.setStyle(
+                "-fx-background-color: transparent;" +
+                "-fx-background: transparent;" +
+                "-fx-padding: 0;"
+        );
+        VBox.setVgrow(navigationScroll, Priority.ALWAYS);
+
+        sidebar.getChildren().addAll(
+                profileHeader,
+                divider,
+                navigationScroll,
                 logout
         );
 

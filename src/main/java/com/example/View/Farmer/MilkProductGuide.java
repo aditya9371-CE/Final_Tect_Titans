@@ -1,6 +1,9 @@
 package com.example.View.Farmer;
 
+import com.example.Controller.AuthController;
+import com.example.Controller.FirestoreProductService;
 import javafx.application.Platform;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -47,6 +50,7 @@ public class MilkProductGuide {
     private final Map<String, String> videoLinks = new LinkedHashMap<>();
     private final Map<String, String> assetFiles = new LinkedHashMap<>();
     private final Map<String, CardPalette> cardPalettes = new LinkedHashMap<>();
+    private final FirestoreProductService firestoreService = new FirestoreProductService();
 
     private GridPane videoGrid;
     private Label statusLabel;
@@ -290,7 +294,7 @@ public class MilkProductGuide {
         );
         watchBtn.setOnAction(e -> openUrl(urlField.getText()));
 
-        Button saveBtn = new Button("Save Link");
+        Button saveBtn = new Button("Upload Report");
         saveBtn.setFont(poppins(12.5, true));
         saveBtn.setMinHeight(38);
         saveBtn.setPrefHeight(38);
@@ -306,13 +310,55 @@ public class MilkProductGuide {
         );
         saveBtn.setOnAction(e -> {
             String updated = urlField.getText() == null ? "" : urlField.getText().trim();
-            if (isValidYouTubeUrl(updated)) {
-                videoLinks.put(itemName, updated);
-                PREFS.put(prefKey(itemName), updated);
-                statusLabel.setText("Saved link for " + itemName + ".");
-            } else {
+            if (!isValidYouTubeUrl(updated)) {
                 statusLabel.setText("Enter a valid YouTube URL (youtube.com or youtu.be).");
+                return;
             }
+
+            String farmerUid = AuthController.Session.getUid();
+            if (farmerUid == null || farmerUid.isBlank()) {
+                statusLabel.setText("Sign in with a farmer account before uploading a guide report.");
+                return;
+            }
+
+            String farmerName = AuthController.Session.getName();
+            saveBtn.setDisable(true);
+            saveBtn.setText("Uploading...");
+            statusLabel.setText("Uploading " + itemName + " guide details to Firestore...");
+
+            Task<Boolean> uploadTask = new Task<>() {
+                @Override
+                protected Boolean call() {
+                    return firestoreService.submitProductionGuideReport(
+                            farmerUid,
+                            farmerName,
+                            itemName,
+                            updated
+                    );
+                }
+            };
+            uploadTask.setOnSucceeded(event -> {
+                saveBtn.setDisable(false);
+                saveBtn.setText("Upload Report");
+                if (Boolean.TRUE.equals(uploadTask.getValue())) {
+                    videoLinks.put(itemName, updated);
+                    PREFS.put(prefKey(itemName), updated);
+                    statusLabel.setText("Uploaded " + itemName + " report. Admin can now view it in Reports.");
+                } else {
+                    statusLabel.setText("Upload failed. Check Firestore access and try again.");
+                }
+            });
+            uploadTask.setOnFailed(event -> {
+                saveBtn.setDisable(false);
+                saveBtn.setText("Upload Report");
+                Throwable error = uploadTask.getException();
+                statusLabel.setText("Upload failed: "
+                        + (error == null || error.getMessage() == null ? "Firestore request failed." : error.getMessage()));
+            });
+
+            Thread worker = new Thread(uploadTask, "production-guide-upload");
+            worker.setDaemon(true);
+            worker.start();
         });
 
         HBox buttons = new HBox(10, watchBtn, saveBtn);
