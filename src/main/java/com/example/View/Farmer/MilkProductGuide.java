@@ -352,8 +352,8 @@ public class MilkProductGuide {
                 saveBtn.setDisable(false);
                 saveBtn.setText("Upload Report");
                 Throwable error = uploadTask.getException();
-                statusLabel.setText("Upload failed: "
-                        + (error == null || error.getMessage() == null ? "Firestore request failed." : error.getMessage()));
+                FarmerLanguage.logError("Could not upload farmer guide report", error);
+                statusLabel.setText("Could not upload the guide report. Please try again.");
             });
 
             Thread worker = new Thread(uploadTask, "production-guide-upload");
@@ -482,7 +482,8 @@ public class MilkProductGuide {
                     Desktop.getDesktop().browse(URI.create(trimmed));
                 }
             } catch (Exception ex) {
-                Platform.runLater(() -> statusLabel.setText("Could not open browser: " + ex.getMessage()));
+                FarmerLanguage.logError("Could not open farmer guide video", ex);
+                Platform.runLater(() -> statusLabel.setText("Could not open YouTube in your browser."));
             }
         });
         t.setDaemon(true);

@@ -1,6 +1,7 @@
 d:\dailyfarmnew\src\main\java\com\example\config\CloudinaryConfig.java
 d:\dailyfarmnew\src\main\java\com\example\Controller\AuthController.java
 d:\dailyfarmnew\src\main\java\com\example\Controller\FirestoreProductService.java
+d:\dailyfarmnew\src\main\java\com\example\Controller\GroqChatService.java
 d:\dailyfarmnew\src\main\java\com\example\Controller\ImageUploadController.java
 d:\dailyfarmnew\src\main\java\com\example\Main.java
 d:\dailyfarmnew\src\main\java\com\example\Razorpay.java
@@ -27,6 +28,7 @@ d:\dailyfarmnew\src\main\java\com\example\View\Farmer\AddProduct.java
 d:\dailyfarmnew\src\main\java\com\example\View\Farmer\ChatBot.java
 d:\dailyfarmnew\src\main\java\com\example\View\Farmer\Earning.java
 d:\dailyfarmnew\src\main\java\com\example\View\Farmer\Farmer.java
+d:\dailyfarmnew\src\main\java\com\example\View\Farmer\FarmerLanguage.java
 d:\dailyfarmnew\src\main\java\com\example\View\Farmer\FarmerProfile.java
 d:\dailyfarmnew\src\main\java\com\example\View\Farmer\MilkProductGuide.java
 d:\dailyfarmnew\src\main\java\com\example\View\Farmer\MyOrder.java

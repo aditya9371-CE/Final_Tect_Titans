@@ -466,10 +466,10 @@ public class AddProduct {
 
     private void chooseImage() {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Select Product Image");
+        chooser.setTitle(FarmerLanguage.translate("Select Product Image"));
         chooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter(
-                        "Image Files", "*.png", "*.jpg", "*.jpeg", "*.webp"));
+                        FarmerLanguage.translate("Image Files"), "*.png", "*.jpg", "*.jpeg", "*.webp"));
 
         Window window = scrollPane == null || scrollPane.getScene() == null
                 ? null
@@ -598,12 +598,11 @@ public class AddProduct {
         task.setOnFailed(ev -> {
             setSubmitting(false);
             Throwable ex = task.getException();
+            FarmerLanguage.logError("Could not save farmer product", ex);
             showAlert(
                     Alert.AlertType.ERROR,
                     "Error",
-                    ex != null && ex.getMessage() != null
-                            ? ex.getMessage()
-                            : "Could not save product.");
+                    "Could not save product. Please try again.");
         });
 
         Thread worker = new Thread(task);
@@ -643,6 +642,7 @@ public class AddProduct {
         alert.setTitle(title);
         alert.setHeaderText(null);
         alert.setContentText(message);
+        FarmerLanguage.translateDialog(alert);
         alert.showAndWait();
     }
 

@@ -80,7 +80,7 @@ public class AboutUs {
 
         VBox institutionSection = new VBox(14);
         institutionSection.getChildren().addAll(
-                sectionHeading("Core2Web — Institute"),
+                sectionHeading("Core2web — Institute"),
                 mutedText("A technology training institute focused on technical knowledge and practical programming skills.")
         );
         HBox teamMembers = new HBox(16,
@@ -172,12 +172,12 @@ public class AboutUs {
                 "/assete/aboutusimages/core2web.jpeg", "Core2Web Institute", 160, 150, true
         );
         VBox text = new VBox(7);
-        Label name = new Label("Core2Web");
+        Label name = new Label("Core2web");
         name.setStyle("-fx-text-fill: " + FOREST + "; -fx-font-size: 21px; -fx-font-weight: bold;");
         Label role = new Label("Institute");
         role.setStyle("-fx-text-fill: " + MUTED + "; -fx-font-size: 13px; -fx-font-weight: bold;");
         Label description = bodyText(
-                "Core2Web builds practical programming and technical skills through hands-on, industry-oriented learning."
+                "Core2web builds practical programming and technical skills through hands-on, industry-oriented learning."
         );
         text.getChildren().addAll(name, role, description);
         row.getChildren().addAll(logo, text);

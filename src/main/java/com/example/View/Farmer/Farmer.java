@@ -10,6 +10,7 @@ import javafx.collections.ListChangeListener;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -56,6 +57,7 @@ public class Farmer extends Application {
     private final BorderPane root = new BorderPane();
     private Button selectedButton;
     private Stage primaryStage;
+    private final Map<String, Button> navigationButtons = new LinkedHashMap<>();
 
     // Luxury Organic + Light Champagne Gold Palette
     private static final String FONT_FAMILY = "'Poppins', 'Segoe UI', 'Arial', sans-serif";
@@ -89,12 +91,11 @@ public class Farmer extends Application {
     private static Label activeDashboardWelcomeLabel;
     private static String savedProfilePhotoUri;
     private static String savedProfileName;
+    private static Farmer activeFarmer;
 
     private final List<ActivityEntry> activityLog = new ArrayList<>();
     private final List<LiveOrder> liveOrders = new ArrayList<>();
     private boolean listenersAttached = false;
-
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("hh:mm:ss a");
 
     public static void setProfilePhoto(String photoUri) {
         savedProfilePhotoUri = normalizePhotoUri(photoUri);
@@ -143,20 +144,26 @@ public class Farmer extends Application {
     @Override
     public void start(Stage primaryStage) {
         this.primaryStage = primaryStage;
+        activeFarmer = this;
+        FarmerLanguage.activate();
 
         attachBackendListeners();
 
         root.setLeft(createSideNav());
+        FarmerLanguage.apply(root.getLeft());
+        root.centerProperty().addListener((observable, oldNode, newNode) -> FarmerLanguage.apply(newNode));
         root.setCenter(getDashboardPage());
         root.setStyle("-fx-background-color: " + DASHBOARD_BG + "; -fx-font-family: " + FONT_FAMILY + ";");
 
         ChatBot chatBot = new ChatBot(this::openPage, this::farmSnapshot);
         StackPane appRoot = new StackPane(root, chatBot);
+        FarmerLanguage.apply(appRoot);
         StackPane.setAlignment(chatBot, Pos.BOTTOM_RIGHT);
         StackPane.setMargin(chatBot, new Insets(0, 24, 24, 0));
 
         Scene scene = new Scene(appRoot, 1280, 800);
         primaryStage.setTitle("My Dairy Farm — Farmer Dashboard");
+        FarmerLanguage.apply(primaryStage);
         primaryStage.setMaximized(true);
         primaryStage.setScene(scene);
         primaryStage.show();
@@ -170,12 +177,14 @@ public class Farmer extends Application {
             openFarmerProfilePage();
             return;
         }
-        for (javafx.scene.Node node : ((VBox) root.getLeft()).getChildren()) {
-            if (node instanceof Button button && button.getText().endsWith("  " + pageName)) {
-                button.fire();
-                return;
-            }
+        Button button = navigationButtons.get(pageName);
+        if (button != null) {
+            button.fire();
         }
+    }
+
+    static Node getRoot() {
+        return activeFarmer == null ? null : activeFarmer.root;
     }
 
     private void openFarmerProfilePage() {
@@ -232,7 +241,7 @@ public class Farmer extends Application {
                     for (BrowseProducts.CartItem item : change.getAddedSubList()) {
                         String orderId = "#ORD-" + (1001 + liveOrders.size());
                         String desc = item.getName() + " x " + item.getQuantity() + " (" + item.getPack() + ")";
-                        liveOrders.add(0, new LiveOrder(orderId, desc, item.getTotal(), LocalTime.now().format(TIME_FMT)));
+                        liveOrders.add(0, new LiveOrder(orderId, desc, item.getTotal(), LocalTime.now().format(FarmerLanguage.dateFormatter("hh:mm:ss a"))));
                         addActivity("CUSTOMER ORDER", orderId + " • " + desc + " • ₹" + formatMoney(item.getTotal()));
                     }
                 }
@@ -265,7 +274,7 @@ public class Farmer extends Application {
             Map<String, AddProduct.Product> merged = getDashboardProducts();
             int productCount = merged.size();
             if (syncStatusLabel != null) {
-                syncStatusLabel.setText("●  Live Synced at " + LocalTime.now().format(TIME_FMT) + "  •  " + productCount + " Products");
+                syncStatusLabel.setText("●  Live Synced at " + LocalTime.now().format(FarmerLanguage.dateFormatter("hh:mm:ss a")) + "  •  " + productCount + " Products");
             }
             addActivity("SYNCED", productCount + " products loaded ");
             refreshDashboardStats();
@@ -346,7 +355,7 @@ public class Farmer extends Application {
     }
 
     private void addActivity(String type, String detail) {
-        activityLog.add(0, new ActivityEntry(type, detail, LocalTime.now().format(TIME_FMT)));
+        activityLog.add(0, new ActivityEntry(type, detail, LocalTime.now().format(FarmerLanguage.dateFormatter("hh:mm:ss a"))));
     }
 
     private String productKey(AddProduct.Product p) {
@@ -539,6 +548,9 @@ public class Farmer extends Application {
         uploadItem.setOnAction(ev -> chooseProfilePhoto());
         MenuItem removeItem = new MenuItem("Remove Photo");
         removeItem.setOnAction(ev -> clearProfilePhoto());
+        FarmerLanguage.apply(openItem);
+        FarmerLanguage.apply(uploadItem);
+        FarmerLanguage.apply(removeItem);
         menu.getItems().addAll(openItem, uploadItem, removeItem);
 
         avatar.setOnMouseClicked(e -> {
@@ -565,9 +577,9 @@ public class Farmer extends Application {
 
     private void chooseProfilePhoto() {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Choose Profile Photo");
+        chooser.setTitle(FarmerLanguage.translate("Choose Profile Photo"));
         chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Images", "*.png", "*.jpg", "*.jpeg")
+                new FileChooser.ExtensionFilter(FarmerLanguage.translate("Images"), "*.png", "*.jpg", "*.jpeg")
         );
         File file = chooser.showOpenDialog(primaryStage);
         if (file != null) {
@@ -639,6 +651,7 @@ public class Farmer extends Application {
 
     private Button navButton(String icon, String pageName) {
         Button button = new Button(icon + "    " + pageName);
+        navigationButtons.put(pageName, button);
         button.setMaxWidth(Double.MAX_VALUE);
         button.setMinHeight(46);
         button.setAlignment(Pos.CENTER_LEFT);
@@ -660,6 +673,7 @@ public class Farmer extends Application {
             navigate(pageName);
             selectButton(button);
         });
+        FarmerLanguage.apply(button);
         return button;
     }
 
@@ -690,6 +704,7 @@ public class Farmer extends Application {
 
     private void goToHomePage() {
         try {
+            FarmerLanguage.deactivate();
             HomePage homePage = new HomePage();
             Stage homeStage = new Stage();
             homePage.start(homeStage);
@@ -697,7 +712,11 @@ public class Farmer extends Application {
                 primaryStage.close();
             }
         } catch (Exception ex) {
-            new Alert(Alert.AlertType.ERROR, ex.getMessage()).showAndWait();
+            FarmerLanguage.logError("Could not open home page", ex);
+            Alert alert = new Alert(Alert.AlertType.ERROR, "An unexpected error occurred. Please try again.");
+            FarmerLanguage.activate();
+            FarmerLanguage.translateDialog(alert);
+            alert.showAndWait();
         }
     }
 
@@ -705,6 +724,7 @@ public class Farmer extends Application {
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "You will exit the Farmer Dashboard.");
         alert.setTitle("Logout");
         alert.setHeaderText("Are you sure you want to logout?");
+        FarmerLanguage.translateDialog(alert);
         alert.showAndWait().ifPresent(r -> {
             if (r == ButtonType.OK) {
                 goToHomePage();
